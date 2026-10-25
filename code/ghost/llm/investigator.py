@@ -111,7 +111,8 @@ def triggers(res, pipe) -> list[str]:
         k = f.split(":")[0]
         if k == "classifier" and ("DISAGREE" in f or "injection=True" in f):
             t.append("classifier_disagreement" if "DISAGREE" in f else "injection")
-        elif k in {"identity_conflict", "no_resources_found", "no_state_evidence", "no_rule", "no_system"}:
+        elif k in {"identity_conflict", "no_resources_found", "no_state_evidence", "no_rule", "no_system",
+                   "expected_account_missing", "expected_retained_missing"}:
             t.append(k)
     if res.errors:
         t.append("validator_error")
@@ -167,8 +168,22 @@ def investigate(req: dict, res, pipe, identity, client, model: str) -> dict:
         calls += 1
         tcs = out.get("tool_calls") or []
         if not tcs or final_round:
-            return {"proposal": _final_json(out.get("text", "")), "calls": calls, "tool_calls": tool_calls,
-                    "error": None}
+            proposal = _final_json(out.get("text", ""))
+            if proposal is None:
+                # AGENTS.md: invalid output -> one retry with the validation error, then escalate (no proposal).
+                messages.append({"role": "assistant", "content": out.get("text") or ""})
+                messages.append({"role": "user", "content": "Your last answer was not valid JSON matching the required "
+                                 "schema (it was empty or unparseable). Reply with the final JSON object only."})
+                try:
+                    retry = client.call(model=model, system=SYSTEM, messages=messages,
+                                        params={"max_tokens": 1500, "tools": TOOLS, "tool_choice": "none"},
+                                        notes=f"investigate {req['case_id']} json_retry")
+                    calls += 1
+                    proposal = _final_json(retry.get("text", ""))
+                except Exception as e:  # noqa: BLE001
+                    return {"proposal": None, "calls": calls, "tool_calls": tool_calls, "error": f"retry failed: {e}"}
+            return {"proposal": proposal, "calls": calls, "tool_calls": tool_calls,
+                    "error": None if proposal is not None else "invalid JSON after one retry (escalated)"}
         messages.append({"role": "assistant", "content": out.get("text") or "", "tool_calls": tcs})
         for tc in tcs:
             tool_calls += 1

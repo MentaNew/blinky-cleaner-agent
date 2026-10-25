@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timezone
 import json
 from dataclasses import dataclass, field
 
@@ -89,8 +90,12 @@ class Pipeline:
                 self.windows_by_user.setdefault(uid, []).append(
                     (r["case_id"], parse_ts(r["requested_at"]), parse_ts(r["audit_at"])))
         self._owners = self._resource_owners()
-        self.attribution = attribute(reqs, {c: set(l.resources) if l else set() for c, l in self.links.items()},
-                                     foreign=self._foreign)
+        # Option B (user decision): account OWNERSHIP is a fixed fact, so evidence of any date may tie an account id
+        # to its owner. State and citations still use only evidence captured at or before audit_at.
+        self.owned_accounts, self.owned_retained = self._owned_resources(reqs)
+        evidence_links = {c: (set(l.resources) if l else set()) | self.owned_accounts.get(c, set())
+                          | self.owned_retained.get(c, set()) for c, l in self.links.items()}
+        self.attribution = attribute(reqs, evidence_links, foreign=self._foreign)
 
     def _resource_owners(self) -> dict:
         """resource_id -> [(cite_time, user_id)] for every identifier in the evidence, attributed at its time."""
@@ -102,6 +107,26 @@ class Pipeline:
                     if uid:
                         owners.setdefault(u.resource_id, []).append((u.cite_time, uid))
         return owners
+
+    def _owned_resources(self, reqs) -> tuple[dict, dict]:
+        """Ownership is a fixed fact, so evidence of any date may tie an ACCOUNT or a retained SECURITY AUDIT
+        record to its owner (user decisions: option B, then its extension). State and citations still use only
+        evidence captured at or before audit_at. A retained record must have been observed (its own timestamp) at or
+        before audit_at, so a record created after the audit never enters an earlier request."""
+        far = datetime(9999, 1, 1, tzinfo=timezone.utc)
+        accounts, retained = {}, {}
+        for r in reqs:
+            ident = self.store.resolve_request(r["email"], parse_ts(r["requested_at"]))
+            if not ident:
+                continue
+            audit = parse_ts(r["audit_at"])
+            anytime = link(ident, self.corpus, self.store, far)
+            ok = [rid for rid in anytime.resources if rid not in anytime.conflicts]
+            accounts[r["case_id"]] = {rid for rid in ok if rid.startswith("account_")
+                                      and system_of(rid, self.corpus) == "account_service"}
+            retained[r["case_id"]] = {rid for rid in ok if system_of(rid, self.corpus) == "security_service"
+                                      and any(u.observed_at <= audit for u in self.corpus.by_resource.get(rid, []))}
+        return accounts, retained
 
     def _foreign(self, case_id: str, resource_id: str) -> bool:
         me, audit = self.case_user.get(case_id), self.case_audit.get(case_id)
@@ -117,7 +142,10 @@ class Pipeline:
         flags = []
         links = self.links.get(case_id) or link(identity, self.corpus, self.store, audit_at)
         attributed = self.attribution.resources.get(case_id, {})
-        resources = (set(links.resources) | set(attributed) | self.extra_resources.get(case_id, set())) \
+        owned = self.owned_accounts.get(case_id, set())
+        owned_ret = self.owned_retained.get(case_id, set())
+        resources = (set(links.resources) | set(attributed) | owned | owned_ret
+                     | self.extra_resources.get(case_id, set())) \
             - self.removed_resources.get(case_id, set())
         # An account tied by the workflow to another case (e.g. an older closed account) is not this request's.
         own_anchor = any(r.startswith("account_") for r in attributed)
@@ -132,6 +160,23 @@ class Pipeline:
                 continue
             obs = observations(rid, system, self.corpus, audit_at)
             best = resolve(obs, requested_at)
+            if best is None and rid in owned and rid not in attributed and rid not in links.resources:
+                # Owned account with no evidence before audit_at: a future VERIFY_RECORD_ABSENT (INCOMPLETE cases
+                # only), but only when it is the case's sole account, so a person's LATER account never leaks
+                # into an older request.
+                other_accounts = {x for x in resources if x.startswith("account_") and x != rid}
+                if other_accounts:
+                    flags.append(f"owned_account_not_this_request:{rid}")
+                    continue
+                out.append(Assessment(system, rid, "USER_PROFILE", None, "DELETE", "", None,
+                                      flags=["owned_account_no_state_evidence"]))
+                continue
+            if best is None and rid in owned_ret and rid not in links.resources:
+                # Retained audit record owned by this person, no evidence before audit_at: future
+                # VERIFY_RECORD_PRESENT in INCOMPLETE cases (empty evidence); omitted in COMPLETE cases (not citable).
+                out.append(Assessment(system, rid, "SECURITY_AUDIT_LOG", None, "RETAIN", "", None,
+                                      flags=["owned_retained_no_state_evidence"]))
+                continue
             if best is None:
                 if rid in attributed:   # known only from the workflow: future verification, no finding
                     category, target = self._target_from_workflow(system, attributed[rid])
@@ -244,6 +289,14 @@ class Pipeline:
         status, steps = build_steps(assessments)
         if not steps:   # nothing found at all: suspicious for a deletion request, send to review
             flags.append("no_resources_found")
+        # Expectation check (user's Step C): every public answer has an account step and nearly all a retained
+        # audit record. A missing one is an expectation, not a fact: it is flagged and routed to the investigator,
+        # never filled in.
+        systems = {a.system_id for a in assessments}
+        if "account_service" not in systems:
+            flags.append("expected_account_missing")
+        if "security_service" not in systems:
+            flags.append("expected_retained_missing")
         res = CaseResult(cid, status, steps, assessments, class_flags + flags)
         res.errors = validate_row(status, res.steps_json(), audit_at, self.ev_times)
         return res

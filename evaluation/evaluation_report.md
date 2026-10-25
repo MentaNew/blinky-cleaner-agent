@@ -7,10 +7,10 @@ Final system on the 32 public sample cases (`dataset/sample_output.csv`), scored
 | Metric | Score |
 |---|---|
 | Case-level status accuracy | **1.000** (32/32) |
-| Step precision / recall / F1 | **1.000 / 0.902 / 0.948** (174 of 193 expected steps produced, 0 wrong or extra) |
+| Step precision / recall / F1 | **1.000 / 0.933 / 0.965** (180 of 193 expected steps produced, 0 wrong or extra) |
 | Field-level accuracy (aligned steps): operation / state / evidence_id | **1.000 / 1.000 / 1.000** |
-| Resource recall (expected system + resource pairs found) | **0.829** |
-| Sequence accuracy (whole step array identical, status included) | **0.531** (17/32) |
+| Resource recall (expected system + resource pairs found) | **0.883** |
+| Sequence accuracy (whole step array identical, status included) | **0.625** (20/32) |
 | Custom evaluation cases (participant-built) | **5/5 pass** |
 | Full evaluation set (518 requests) | 518 rows, sorted, **0 validator errors**; 154 COMPLETE / 354 INCOMPLETE / 10 NOT_APPLICABLE |
 
@@ -40,22 +40,22 @@ The public samples contain no NOT_APPLICABLE case. Non-deletion handling is cove
 |---|---|---|---|
 | FINDING | 1.000 | 1.000 | 41 / 41 |
 | REMEDIATION | 1.000 | 1.000 | 41 / 41 |
-| VERIFICATION | 1.000 | 0.829 | 92 / 111 |
-| **All** | **1.000** | **0.902** | **174 / 193** |
+| VERIFICATION | 1.000 | 0.883 | 98 / 111 |
+| **All** | **1.000** | **0.933** | **180 / 193** |
 
 Every finding and remediation step is exact, including the cited evidence. All misses are verification steps for resources the system could not tie to the person (next section). Every step that *was* aligned has the right operation, state and evidence (field accuracy 1.000).
 
-### Where the 19 missing steps come from
+### Where the 13 missing steps come from
 
 | Cause | Missing steps | Cases | Why it is not recoverable today |
 |---|---|---|---|
 | Anonymized analytics profile in a shared workflow batch | 7 | 03, 04, 21, 25, 26, 27, 28 | The record has no identifier left. Its only trace is a deletion-worker row in a fixed time slot (~28 min before `reported_at`) shared by every case of the batch, with the same result for all. Policy: abstain rather than guess. |
-| Security audit record with no participant-visible source | 7 | 09, 18, 20, 23, 24, 29, 30 | The expected `audit_record_…` ids appear in no participant file captured before `audit_at`. |
-| Account delete that several cases fit equally | 5 | 04, 08, 23, 26, 29 | Same status, same batch, timing within the noise. |
+| Security audit record with no readable source | 2 | 18, 20 | `audit_record_6645` / `audit_record_5569` appear in no text file, PDF or screenshot. (Cases 09, 23, 24, 29, 30 were recovered by reading record ownership from later evidence.) |
+| Account that cannot be tied to the person | 4 | 04, 08, 23, 29 | 04/08: no file links the account to the person at all; 23/29: timing tie (same status, same batch). |
 
 ### Sequence accuracy
 
-Exact rows: 3/10 COMPLETE and 14/22 INCOMPLETE. All 15 non-exact rows only miss one or two verification steps; none has an extra step, a wrong order, operation or citation.
+Exact rows: 3/10 COMPLETE and 17/22 INCOMPLETE. All 12 non-exact rows only miss one or two verification steps; none has an extra step, a wrong order, operation or citation.
 
 ## Progress across milestones (32 public samples)
 
@@ -65,7 +65,9 @@ Exact rows: 3/10 COMPLETE and 14/22 INCOMPLETE. All 15 non-exact rows only miss 
 | M1 v2: replica-copy rule, account-only omission, broader keywords | 0.938 | 0.968 / 0.777 / 0.862 | 0.987 / 0.987 / 0.974 | 0.685 | 0.219 |
 | M3: workflow attribution, explicit-absence citation, contact-index category, category fallback, earlier-account rule | 1.000 | 0.994 / 0.902 / 0.946 | 1.000 / 1.000 / 1.000 | 0.829 | 0.500 |
 | M5/M6: LLM classifier + guardrail, screenshot extraction, aliases, earlier-request rule, investigator, identity-conflict rule | 1.000 | 0.994 / 0.902 / 0.946 | 1.000 / 1.000 / 1.000 | 0.829 | 0.500 |
-| **Final**: + "gone before the request" rule | **1.000** | **1.000 / 0.902 / 0.948** | **1.000 / 1.000 / 1.000** | **0.829** | **0.531** |
+| + "gone before the request" rule | 1.000 | 1.000 / 0.902 / 0.948 | 1.000 / 1.000 / 1.000 | 0.829 | 0.531 |
+| + account ownership from any date (option B) | 1.000 | 1.000 / 0.907 / 0.951 | 1.000 / 1.000 / 1.000 | 0.838 | 0.531 |
+| **Final**: + ownership of retained security records from any date | **1.000** | **1.000 / 0.933 / 0.965** | **1.000 / 1.000 / 1.000** | **0.883** | **0.625** |
 
 The M5/M6 changes left the sample scores unchanged on purpose: they target evidence the samples do not exercise (screenshots, business-id aliases, decoy catalog links). Their effect on the evaluation set is described in the failures table.
 
@@ -103,6 +105,9 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 | Catalog row attached another customer's marketing profile to the requester | LLM investigator note on eval case_63 | Record content beats catalog claim: a linked record showing only someone else's email/phone is dropped and flagged | 1 case in the dataset |
 | An old account, already proven gone before the request, was verified again in a later request | Sample case_17 extra step (`account_6523`: 404 on 03-10, request 08-19), found while checking this report | A record explicitly proven absent before the request and not seen since is not part of it (flag `gone_before_request`) | Precision 0.994 → 1.000, sequence 0.500 → 0.531; 0 eval rows changed |
 | A backup's restore risk came from the vision model's "IDENTIFIABLE" label, not from a restore fact (case_55) | Case review: no eligible evidence states restore permission for `backup_9287` | Backup and data-flow state decided by code from what the screenshot shows, with a recorded basis: explicit block/allow wins; an archive holding the person's data with no block marker is "restore not proven blocked" (active); a flow is active only if delivery is shown (case_39) | Same output, now for a stated reason; 2 resources flagged with a non-explicit basis |
+| Timing attribution gave 3 eval cases another person's account; 124 eval cases had no account step | Diff and per-case review (account step present in every public answer) | Account ownership read from evidence of any date (accounts only); state and citations still only from evidence before `audit_at` | Samples F1 0.948 → 0.951; 36 eval rows gain the account; 3 wrong accounts (case_240, 318, 470) replaced by the requester's own; 0 status changes |
+| Retained audit records missed in 5 sample cases (09, 23, 24, 29, 30) | Coverage check of every missed id against all readable files: the records were linked to the person, but only in files captured after `audit_at` | Ownership of retained security records read from evidence of any date (record must have been observed by `audit_at`); in INCOMPLETE cases the check is a future `VERIFY_RECORD_PRESENT` with empty evidence, never a late citation | F1 0.951 → 0.965, sequence 0.531 → 0.625; 116 eval rows gain the record; 0 status changes |
+| Investigator returned empty or non-JSON final answers (4/13 on samples) | Sample run with expectation triggers | One retry with the validation error, then escalate | Covered by a fake-model test |
 | Investigator final answer empty | Final run, case_63 round 2 | Treated as "no proposal" by code (nothing applied) | Guardrail behaved correctly |
 
 ## Evaluation of the LLM components
@@ -124,7 +129,7 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 - **Tuned on the samples.** The workflow time windows, the lag constants of the timing tie-break and several category rules were derived from the 32 public answers. The custom cases test robustness to input variations, not unseen evidence patterns.
 - **Abstention costs recall.** Timing ties are never guessed (status kept, step left out). On the 16 sample cases with a timing tie, keeping the computed status was right 16/16, against 9/16 when forcing INCOMPLETE.
 - **Assumptions with no sample to confirm them:** an expired or still-collecting export counts as remaining (case_33 / case_52); a tombstone seen only on a registry screenshot is verified as redacted (case_46); record content beats a catalog claim (case_63); a backup holding the person's data with no block marker is a restore risk, and a connector shown delivering events is an active flow (case_55 / case_39).
-- **Strict time policy.** Evidence captured after `audit_at` is never used, not even to tie a resource to a person. It would add 8 of the 111 expected sample resources, but a deployed auditor could not see that data.
+- **Time policy.** Evidence captured after `audit_at` is never used for state or citations. Exception: it may tie an **account** or a **retained security audit record** to its owner (ownership does not change over time); a retained record must also have been observed by `audit_at`. It is never used for other resources.
 
 ## Reproduce
 
