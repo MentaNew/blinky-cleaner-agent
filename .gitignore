@@ -27,3 +27,5 @@ code.zip
 # docs/ is personal build/interview notes: not committed and not packaged into code.zip
 
 docs/
+# Generated UI data (ui/build_data.py)
+ui/data.js
