@@ -42,6 +42,9 @@ def main(argv=None) -> int:
     ap.add_argument("--estimate", action="store_true", help="print planned LLM calls, tokens and cost; no calls")
     ap.add_argument("--investigate", action="store_true", help="run the bounded investigator on triggered cases")
     ap.add_argument("--estimate-investigation", action="store_true", help="list triggered cases and the worst-case call count; no calls")
+    ap.add_argument("--orchestrator", action="store_true",
+                    help="experiment: an LLM drives the deterministic stages as tools; compared with the pipeline "
+                         "(writes build/orchestrator_*; never output.csv)")
     args = ap.parse_args(argv)
 
     args.model = args.model or openrouter.configured_model()
@@ -87,6 +90,8 @@ def main(argv=None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     results = [pipe.run_case(r) for r in reqs]
+    if args.orchestrator:
+        return run_orchestrator(pipe, reqs, results, client, args)
     if args.investigate or args.estimate_investigation:
         results = run_investigator(pipe, reqs, results, client, args)
         if results is None:
@@ -107,6 +112,38 @@ def main(argv=None) -> int:
     statuses = {s: sum(1 for r in results if r.status == s) for s in ("COMPLETE", "INCOMPLETE", "NOT_APPLICABLE")}
     print(f"wrote {len(results)} rows -> {out}")
     print(f"statuses: {statuses}; rows with validator errors: {n_err}; diagnostics -> {diag}")
+    return 0
+
+
+def run_orchestrator(pipe, reqs, results, client, args) -> int:
+    """Experiment only: same deterministic stages, called by an LLM as tools; compared with the pipeline."""
+    from ghost.llm.orchestrator import orchestrate
+    if client is None:
+        print("orchestrator: needs the LLM client (not --no-llm)")
+        return 1
+    by_case = {r.case_id: r for r in results}
+    rows, report = [], []
+    for req in reqs:
+        o = orchestrate(req, pipe, client, args.model)
+        s = o.pop("session")
+        steps = s.steps if o["error"] is None else []
+        status = s.status if o["error"] is None else "FAILED"
+        ref = by_case[req["case_id"]]
+        same = status == ref.status and steps == [x.to_dict() for x in ref.steps]
+        rows.append([req["case_id"], status, json.dumps(steps, separators=(",", ":"), sort_keys=True)])
+        report.append({**o, "orchestrator_status": status, "pipeline_status": ref.status, "identical_to_pipeline": same})
+    tag = "sample_" if args.samples else ""
+    with (BUILD / f"{tag}orchestrator_predictions.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["case_id", "deletion_status", "steps_json"])
+        w.writerows(sorted(rows, key=lambda r: case_key(r[0])))
+    (BUILD / f"{tag}orchestrator_report.jsonl").write_text("\n".join(json.dumps(x, default=str) for x in report) + "\n")
+    n = len(report)
+    print(f"orchestrator: {n} cases | identical to pipeline: {sum(x['identical_to_pipeline'] for x in report)} | "
+          f"failed to finish: {sum(1 for x in report if x['error'])} | out-of-order tool calls: "
+          f"{sum(x['out_of_order'] for x in report)} | model status disagrees with code: "
+          f"{sum(1 for x in report if x.get('model_status') and x['model_status'] != x['orchestrator_status'])} | "
+          f"LLM calls: {sum(x['calls'] for x in report)} (new this run: {client.call_count})")
     return 0
 
 
@@ -151,6 +188,18 @@ def run_investigator(pipe, reqs, results, client, args):
     report_path = BUILD / ("sample_investigator_report.jsonl" if args.samples else "investigator_report.jsonl")
     report_path.write_text("\n".join(json.dumps(x, default=str) for x in report) + "\n")
     print(f"investigator: {sum(x['calls'] for x in report)} calls used; report -> {report_path}")
+    adds = [d for x in report for d in x["decisions"] if d.startswith("add ")]
+    accepted = [d for d in adds if d.endswith(": accepted")]
+    rediscovered = [d for d in adds if "independent chain verified" in d]
+    print(f"investigator: {len(report)} cases, {len(adds)} proposed links, {len(accepted)} new links verified and "
+          f"accepted, {len(rediscovered)} links the code already had independently re-derived with a verified chain")
+    patterns = {}
+    for d in adds:
+        pat = d.split("pattern: ", 1)[1].split(")", 1)[0] if "pattern: " in d else "unnamed"
+        key = (pat, "accepted" if d.endswith(": accepted") else "rejected")
+        patterns[key] = patterns.get(key, 0) + 1
+    for (pat, outcome), n in sorted(patterns.items(), key=lambda kv: -kv[1]):
+        print(f"   pattern {outcome:8s} x{n}: {pat}")
     return [out[r.case_id] for r in results]
 
 

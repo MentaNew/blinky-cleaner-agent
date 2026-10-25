@@ -904,3 +904,73 @@ repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrat
 worktree=main
 parent_agent=none
 
+## [2026-10-25T02:45:00Z] Plan: investigator v2 (corpus grep + proof chains), discovery story, orchestrator test
+
+User Prompt (verbatim, secrets redacted):
+some changes to make:
+- to the readme, something to emphasize and its true: the investigator is the system's discovery engine for hard cases, and it works, we need to showcase it more. It already has read-only tools and verified proposals. Give it the grep-style search over the full corpus (whole-token matching, including vision output) and the proof-chain output we discussed. Then report concrete wins: "on N flagged cases, the agent found M verified links the deterministic linker missed." Even small numbers with real examples beat zero.
+2. Tell the "agent discovers, code hardens" story, draw from examples we saw. The trace-ID -> subject_ref link and the time-gate insight were found by an investigation loop (you and me with grep) and then turned into deterministic rules. Have the investigator do that loop on flagged cases and log the patterns it uses. agent-plus-guardrails story
+
+Identify hard cases, make the llm call the tools for these hard cases. 
+
+Also, i want to test one final setup before warapping up 
+3. an orchestrator mode. expose the deterministic stages as tools (resolve_identity, discover, resolve_state, apply_policy, build_steps, validate) and let an LLM call them per case. For this task, the model would just call them in the same fixed order, so it adds cost and failure modes without improving results.
+
+Agent Response Summary:
+Proposed a plan (task > 30 min, needs approval): investigator v2 with a whole-token corpus grep (text files, PDF text, vision transcriptions, activity) and proof-chain proposals verified hop by hop in code plus a logged linking pattern; an ablation experiment (switch off the deterministic ownership rule on samples) to measure discovery honestly, since current measured yield is 0 accepted additions; the eval rerun; an orchestrator-mode experiment on samples; README update with measured numbers only. Gave call/cost estimates (~$0.55 total) and noted the "code 2" folder is an extracted copy of code.zip whose README results are stale. No code changed.
+
+Actions:
+* ls/diff of "code 2" folder (read-only)
+
+Context:
+tool=Claude Code (VS Code extension)
+model=claude-opus-5-5
+branch=feat/deletion-audit-agent
+repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
+
+## [2026-10-25T03:30:00Z] Progress check on investigator v2 eval run
+
+User Prompt (verbatim, secrets redacted):
+how far are we ?
+
+Agent Response Summary:
+Reported progress of the background investigator v2 run on the 156 eval cases from the usage log (cases started, calls, cost so far) and what remains after it finishes (README story, reports, zip, commit). Earlier in this task: investigator v2 built test-first (corpus grep + proof chains + patterns), sample run 44 calls with 3 independently verified rediscovered links, orchestrator experiment 254 calls identical 32/32 with 2 model status misreports.
+
+Actions:
+* Read build/usage latest log (counts only)
+
+Context:
+tool=Claude Code (VS Code extension)
+model=claude-opus-5-5
+branch=feat/deletion-audit-agent
+repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
+
+## [2026-10-25T03:55:00Z] Investigator v2 + orchestrator experiment results; README story; final zip
+
+User Prompt (verbatim, secrets redacted):
+1. ok, if sample runs work go ahead with the calls
+2. maybe later, not now
+3. drop it
+(continued through background-run notifications and "how far are we ?")
+
+Agent Response Summary:
+Deleted the untracked "code 2" copy. Built investigator v2 test-first (whole-token corpus grep incl. screenshot transcriptions, hop-by-hop proof-chain verification, logged patterns) and an orchestrator experiment (stages as LLM tools). Samples: investigator 44 calls, 3 independent verified re-derivations; orchestrator 254 calls, identical 32/32, fixed order 32/32, 2 status misreports -> not adopted. Eval investigator: 493 calls, $0.303; its only accepted link (case_50 audit_record_5080) violated the observed-by-audit guard, so the guard was added to acceptance test-first and replay rejects it; final: 7 verified re-derivations, 0 new links, 4 guardrail rejections, output identical. README rewritten with measured numbers only ("agent discovers, code hardens"), reports/docs updated, usage report (526 responses, $0.3318; $0.6788 total spent), final zip verified, committed locally.
+
+Actions:
+* Added code/ghost/corpus_text.py, code/ghost/llm/orchestrator.py, tests (proof chain, orchestrator); edited investigator.py, vision.py, index.py, pipeline.py, main.py
+* LLM runs (approved): investigator v2 samples (44), orchestrator samples (254), investigator v2 eval (493, background)
+* Replayed from cache; wrote experiments/2026-10-25-0120/0123/0124-*.jsonl and final-run log; updated code/README.md, evaluation/*.md, docs/*
+* code/package.py + clean-extract check; git commit (local only)
+
+Context:
+tool=Claude Code (VS Code extension)
+model=claude-opus-5-5
+branch=feat/deletion-audit-agent
+repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
+

@@ -35,6 +35,7 @@ class Corpus:
     file_counts: dict = field(default_factory=dict)
     vision_report: dict = field(default_factory=dict)
     vision_unmatched: list = field(default_factory=list)   # (file_id, cite, record) with a business id
+    vision_text: dict = field(default_factory=dict)        # file_id -> raw transcription (searchable corpus)
 
     def finalize(self):
         for u in self.units:
@@ -80,7 +81,8 @@ def build_corpus(extra_units: list[Unit] | None = None, client=None, model: str 
         corpus.file_counts[file_id] = len(units)
     if client is not None:      # screenshots: vision extraction (cached; calls only if the client allows them)
         from .llm.vision import extract_images
-        vis_units, report = extract_images(corpus.manifest, DATASET, client, model, f, corpus.vision_unmatched)
+        vis_units, report = extract_images(corpus.manifest, DATASET, client, model, f, corpus.vision_unmatched,
+                                           corpus.vision_text)
         corpus.units.extend(vis_units)
         corpus.vision_report = report
         for fid, msg in report.items():

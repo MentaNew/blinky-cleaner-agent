@@ -102,7 +102,7 @@ def to_units(records: list[dict], file_id: str, cite: datetime, f: UnitFactory,
 
 
 def extract_images(manifest: dict, dataset_root: Path, client, model: str, f: UnitFactory,
-                   unmatched: list | None = None) -> tuple[list[Unit], dict]:
+                   unmatched: list | None = None, raw_texts: dict | None = None) -> tuple[list[Unit], dict]:
     """Returns units for every PNG and a per-file report. Uses the client's disk cache; makes calls only when
     the client allows it."""
     units, report = [], {}
@@ -117,6 +117,8 @@ def extract_images(manifest: dict, dataset_root: Path, client, model: str, f: Un
         except Exception as e:  # noqa: BLE001 - not authorized / failed: file stays unparsed and is reported
             report[file_id] = f"skipped: {e}"
             continue
+        if raw_texts is not None:
+            raw_texts[file_id] = out.get("text", "")
         recs = _parse(out.get("text", ""))
         us = to_units(recs, file_id, parse_ts(row["captured_at"]), f, unmatched)
         units.extend(us)

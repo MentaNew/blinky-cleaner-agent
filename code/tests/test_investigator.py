@@ -47,7 +47,7 @@ def test_tool_loop_and_code_acceptance(tmp_path):
     assert corr["add"] == set()                       # already present / other person / unknown evidence
     assert corr["remove"] == set()                    # evidence-linked resources cannot be removed
     assert any("already in the case" in d for d in decisions)
-    assert any("unknown" in d for d in decisions)
+    assert any("proof chain" in d for d in decisions)             # no chain -> rejected
 
 
 def test_invalid_json_gets_exactly_one_retry(tmp_path):

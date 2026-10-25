@@ -109,6 +109,7 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 | Retained audit records missed in 5 sample cases (09, 23, 24, 29, 30) | Coverage check of every missed id against all readable files: the records were linked to the person, but only in files captured after `audit_at` | Ownership of retained security records read from evidence of any date (record must have been observed by `audit_at`); in INCOMPLETE cases the check is a future `VERIFY_RECORD_PRESENT` with empty evidence, never a late citation | F1 0.951 → 0.965, sequence 0.531 → 0.625; 116 eval rows gain the record; 0 status changes |
 | Investigator returned empty or non-JSON final answers (4/13 on samples) | Sample run with expectation triggers | One retry with the validation error, then escalate | Covered by a fake-model test |
 | Investigator re-proposed a resource a pipeline rule had excluded on purpose (case_33 `export_1260`) | Eval investigator run | Acceptance rejects resources listed in rule-exclusion flags | Output unchanged; test added |
+| Investigator v2 accepted `audit_record_5080` for case_50 with a valid chain, but the record was first seen two months after the case's audit (the deterministic rule had excluded it on purpose) | Review of the only accepted proposal in the eval run | Investigator additions must pass the same "observed by audit_at" guard as the ownership rule; test added | Rejected on replay; output identical to before the run |
 | Investigator final answer empty | Final run, case_63 round 2 | Treated as "no proposal" by code (nothing applied) | Guardrail behaved correctly |
 
 ## Evaluation of the LLM components
@@ -117,7 +118,20 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 |---|---|---|
 | Request classifier (22 batched calls) | Agreement with keyword rules on 550 texts; samples + custom cases | 549/550 agree; 1 error (sample case_15) caught by the disagreement guardrail; 0 injection flags; exactly the 10 non-deletion requests in the eval set |
 | Screenshot extraction (11 calls) | Manual review of every eval row it changed | 22 of 36 transcribed records kept (only known resource-id patterns); changed 10 eval cases, each reviewed by hand; 1 false link from free-text notes found and fixed |
-| Bounded investigator (≤6 tool calls + 1 answer + 1 JSON retry per triggered case) | 13 sample cases and 156 eval cases (triggers include a missing account or retained audit record) | 0 accepted additions on samples; on eval, 436 calls ($0.24), 11 proposals: 10 duplicates and 1 resource a rule had excluded on purpose, all rejected by code (the last after an acceptance fix); output unchanged. It refused a same-name decoy by itself (case_04), broke the case_15 classification tie with a verified quote, and surfaced the case_63 identity conflict |
+| Bounded investigator v2 (whole-token grep over the full corpus incl. screenshot transcriptions; proof chains verified hop by hop; ≤8 tool calls + answer + 1 JSON retry) | 169 flagged cases (13 samples + 156 eval) | 11 proposed links: 7 links the deterministic linker already holds, re-derived independently with verified chains (patterns: trace_id joins subject_ref/subject_key, replica row, search-index row, support requester_email, connector trace line); 0 new links accepted; 4 rejected by code (case_50 time guard, 2 non-verbatim quotes, 1 business id). Output unchanged. Earlier v1 runs: refused a same-name decoy (case_04), broke the case_15 tie, surfaced the case_63 identity conflict |
+
+## Orchestrator experiment (not adopted)
+
+An LLM drove the deterministic stages as tools (`classify_request` → `resolve_identity` → `discover` → `resolve_state` → `apply_policy` → `build_steps` → `validate`) on the 32 samples (`code/main.py --samples --orchestrator`):
+
+| Metric | Result |
+|---|---|
+| Output identical to the fixed pipeline | 32/32 (same scores) |
+| Tool order equal to the fixed order | 32/32 (0 out-of-order calls) |
+| Model's final status disagrees with the tools' computed status | 2/32 (case_04, case_21: said INCOMPLETE, computed and expected COMPLETE) |
+| Cost | 254 calls, $0.0385 (~8 calls per case; ~4,100 calls for 518 cases) |
+
+Same results, extra cost and a new failure mode that only code catches, so the stages stay a fixed pipeline.
 
 ## Full evaluation set: sanity checks
 

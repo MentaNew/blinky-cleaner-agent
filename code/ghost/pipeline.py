@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from .config import DATASET
 from .identity import IdentityStore
 from .index import Corpus
+from .corpus_text import build_text_corpus
 from .linker import link, visible
 from .llm.classify import keyword_classify
 from .models import Assessment
@@ -66,6 +67,7 @@ class Pipeline:
         self.store = store or IdentityStore()
         self.classify = classifier or keyword_classify
         self.ev_times = evidence_times(corpus)
+        self.texts = build_text_corpus(corpus)      # full searchable corpus for the investigator
         self.activity = {u.evidence_id: u for u in corpus.units if u.evidence_id.startswith("activity_")}
         reqs = all_requests if all_requests is not None else (
             load_requests(DATASET / "deletion_requests.csv") + load_requests(DATASET / "sample_deletion_requests.csv"))
@@ -142,8 +144,10 @@ class Pipeline:
         flags = []
         links = self.links.get(case_id) or link(identity, self.corpus, self.store, audit_at)
         attributed = self.attribution.resources.get(case_id, {})
-        owned = self.owned_accounts.get(case_id, set())
-        owned_ret = self.owned_retained.get(case_id, set())
+        extras = self.extra_resources.get(case_id, set())
+        # Accounts / audit records added by a verified investigator proof chain are treated like owned ones.
+        owned = self.owned_accounts.get(case_id, set()) | {x for x in extras if x.startswith("account_")}
+        owned_ret = self.owned_retained.get(case_id, set()) | {x for x in extras if x.startswith("audit_record_")}
         resources = (set(links.resources) | set(attributed) | owned | owned_ret
                      | self.extra_resources.get(case_id, set())) \
             - self.removed_resources.get(case_id, set())
