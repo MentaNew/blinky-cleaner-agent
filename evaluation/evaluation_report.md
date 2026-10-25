@@ -49,7 +49,7 @@ Every finding and remediation step is exact, including the cited evidence. All m
 
 | Cause | Missing steps | Cases | Why it is not recoverable today |
 |---|---|---|---|
-| Anonymized analytics profile in a shared workflow batch | 7 | 03, 04, 21, 25, 26, 27, 28 | The record has no identifier left. Its only trace is a deletion-worker row in a fixed time slot (~28 min before `reported_at`) shared by every case of the batch, with the same result for all. Policy: abstain rather than guess. |
+| Anonymized analytics profile in a shared workflow batch | 7 | 03, 04, 21, 25, 26, 27, 28 | The record has no identifier left. Its only trace is a deletion-worker row in a fixed time slot (~28 min before `reported_at`) shared by every case of the batch, with the same result for all. We also searched every file of any date for an ownership link (an earlier identified snapshot, a log trace shared with a line naming a person, an activity row naming the source account): none exists for any of the 113 such records in the dataset. Policy: abstain rather than guess. |
 | Security audit record with no readable source | 2 | 18, 20 | `audit_record_6645` / `audit_record_5569` appear in no text file, PDF or screenshot. (Cases 09, 23, 24, 29, 30 were recovered by reading record ownership from later evidence.) |
 | Account that cannot be tied to the person | 4 | 04, 08, 23, 29 | 04/08: no file links the account to the person at all; 23/29: timing tie (same status, same batch). |
 
@@ -128,6 +128,7 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 ## Limitations
 
 - **Tuned on the samples.** The workflow time windows, the lag constants of the timing tie-break and several category rules were derived from the 32 public answers. The custom cases test robustness to input variations, not unseen evidence patterns.
+- **Anonymized records stay unattributed by design.** No evidence of any date ties any of the 113 ambiguous anonymized analytics records to a person (checked on parsed units and with a raw-text scan, including PDF text and screenshot transcriptions), so they are abstained: 7 missing sample steps, flagged `workflow_ambiguous` in the diagnostics.
 - **Abstention costs recall.** Timing ties are never guessed (status kept, step left out). On the 16 sample cases with a timing tie, keeping the computed status was right 16/16, against 9/16 when forcing INCOMPLETE.
 - **Assumptions with no sample to confirm them:** an expired or still-collecting export counts as remaining (case_33 / case_52); a tombstone seen only on a registry screenshot is verified as redacted (case_46); record content beats a catalog claim (case_63); a backup holding the person's data with no block marker is a restore risk, and a connector shown delivering events is an active flow (case_55 / case_39).
 - **Time policy.** Evidence captured after `audit_at` is never used for state or citations. Exception: it may tie an **account** or a **retained security audit record** to its owner (ownership does not change over time); a retained record must also have been observed by `audit_at`. It is never used for other resources.
