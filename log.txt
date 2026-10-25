@@ -974,3 +974,42 @@ repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrat
 worktree=main
 parent_agent=none
 
+## [2026-10-25T04:05:00Z] Confirm final output.csv location
+
+User Prompt (verbatim, secrets redacted):
+correct output.csv is at the root correct?
+
+Agent Response Summary:
+Confirmed the submission file is output.csv at the repository root: 518 rows, same case ids as dataset/deletion_requests.csv, sorted, 0 validator errors, header case_id,deletion_status,steps_json, 154 COMPLETE / 354 INCOMPLETE / 10 NOT_APPLICABLE, matches the committed version. Noted dataset/output.csv is only the blank template.
+
+Actions:
+* Validation script over output.csv; git log/status for output.csv
+
+Context:
+tool=Claude Code (VS Code extension)
+model=claude-opus-5-5
+branch=feat/deletion-audit-agent
+repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
+
+## [2026-10-25T04:20:00Z] Post-submission: update docs for interview preparation
+
+User Prompt (verbatim, secrets redacted):
+done, everything uploaded. update docs files, now i aill review the entire architecture and decisions made and prepare for the ai interview
+
+Agent Response Summary:
+Updated docs for interview review: added a 60-second system summary and a numbers cheat sheet to INTERVIEW_PREP, corrected stale design rows (tools, model, time-policy exception, architecture with the planned-but-unused category fallback), completed the guardrail walkthrough (schema failures, crash/resume with honest gaps vs AGENTS.md retry rules) and all likely-question answers, reordered sections. Added a "Submitted" row and the open post-submission items to STATUS_LOG; saved a project memory. No code or output changed.
+
+Actions:
+* Edited docs/INTERVIEW_PREP.md, docs/STATUS_LOG.md (private, gitignored); memory file
+* git commit of log.txt (local only)
+
+Context:
+tool=Claude Code (VS Code extension)
+model=claude-opus-5-5
+branch=feat/deletion-audit-agent
+repo_root=/Users/elmehdielkasmi/Projects/online_hackathons/hackerrank-orchestrate-october26
+worktree=main
+parent_agent=none
+
