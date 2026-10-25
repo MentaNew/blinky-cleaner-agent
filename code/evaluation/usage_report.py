@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EXP = ROOT / "experiments"
-FINAL = EXP / "2026-10-24-1840-final-run.jsonl"
+FINAL = EXP / "2026-10-25-final-run.jsonl"
 N_REQUESTS = 518
 PRICE = {"anthropic/claude-haiku-5.5": (0.10, 0.50)}   # USD per million tokens, OpenRouter list (2026-10-24)
 
@@ -52,9 +52,10 @@ def main(argv: list[str]) -> int:
     tot_in = sum(x["in"] for x in rows)
     tot_out = sum(x["out"] for x in rows)
     tot_cost = sum((x["cost"] or 0.0) for x in rows)
+    inv_cases = sorted({x["label"].split()[1] for x in rows if x["stage"] == "investigate"})
     names = {"classify": "Request classification (22 batches × 25 texts, 518 eval + 32 samples)",
              "vision": "Screenshot extraction (11 PNG evidence files)",
-             "investigate": "Bounded investigator (10 triggered eval cases, tool rounds)"}
+             "investigate": f"Bounded investigator ({len(inv_cases)} triggered eval cases, tool rounds + JSON retries)"}
     lines = [
         "# Usage report: final full-dataset run",
         "",
@@ -87,8 +88,8 @@ def main(argv: list[str]) -> int:
         f"- Cost is the amount OpenRouter reported per call (`usage.cost`). Cross-check with list prices "
         f"(${pin:.2f} / ${pout:.2f} per million input / output tokens): ${tot_in * pin / 1e6 + tot_out * pout / 1e6:.4f}.",
         f"- Averages divide by the {N_REQUESTS} evaluation requests (classification batches also carry the 32 public samples).",
-        "- 508 of 518 requests needed no investigator call; the deterministic pipeline (parsing, identity, linking,",
-        "  state, policy, steps, validation) uses no model.",
+        f"- {N_REQUESTS - len(inv_cases)} of {N_REQUESTS} requests needed no investigator call; the deterministic pipeline",
+        "  (parsing, identity, linking, state, policy, steps, validation) uses no model.",
         f"- Labels without a recorded original call: {missing or 'none'}.",
         "",
         "## All model calls made during development (every call ever sent, per experiment log)",
@@ -110,8 +111,10 @@ def main(argv: list[str]) -> int:
         for k, v in (("calls", len(recs)), ("in", i), ("out", o), ("cost", c)):
             grand[k] += v
     lines.append(f"| **Total spent** | **{grand['calls']}** | **{grand['in']:,}** | **{grand['out']:,}** | **${grand['cost']:.4f}** |")
-    lines += ["", "Difference from the final-run table: the 8 sample-only investigator calls and the 3 superseded case_63",
-              "investigator calls (its inputs changed after the identity-conflict rule, so it was re-investigated).", ""]
+    lines += ["", f"Difference from the final-run table ({grand['calls'] - len(rows)} calls, "
+              f"${grand['cost'] - tot_cost:.4f}): investigator runs on the public samples, and earlier investigator",
+              "runs whose inputs later changed (cases were re-investigated when new rules changed what the investigator",
+              "sees), so their responses are no longer used by the final output.", ""]
     out = ROOT / "evaluation" / "usage_report.md"
     out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(lines))

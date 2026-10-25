@@ -198,6 +198,10 @@ def investigate(req: dict, res, pipe, identity, client, model: str) -> dict:
     return {"proposal": None, "calls": calls, "tool_calls": tool_calls, "error": "no final answer"}
 
 
+EXCLUSION_FLAGS = {"belongs_to_earlier_request", "gone_before_request", "identity_conflict", "other_case_account",
+                   "earlier_account", "owned_account_not_this_request"}
+
+
 def accept(proposal: dict | None, req: dict, res, pipe, identity) -> tuple[dict, list[str]]:
     """Code-side acceptance. Returns ({"add": set, "remove": set, "classification": bool|None}, decisions)."""
     decisions, add, remove, cls = [], set(), set(), None
@@ -206,6 +210,12 @@ def accept(proposal: dict | None, req: dict, res, pipe, identity) -> tuple[dict,
     audit_at = parse_ts(req["audit_at"])
     person = {(t.token_type, t.token_norm) for t in identity.tokens if t.token_type != "name"}
     current = {a.resource_id: a for a in res.assessments}
+    # Resources a deterministic rule excluded on purpose cannot be re-added by the model.
+    excluded = {}
+    for f in res.flags:
+        parts = f.split(":")
+        if parts[0] in EXCLUSION_FLAGS and len(parts) > 1:
+            excluded[parts[1]] = parts[0]
     for item in proposal.get("add") or []:
         rid, eid = str(item.get("resource_id", "")).strip(), str(item.get("evidence_id", "")).strip()
         why = None
@@ -213,6 +223,8 @@ def accept(proposal: dict | None, req: dict, res, pipe, identity) -> tuple[dict,
             why = "not a resource id"
         elif rid in current:
             why = "already in the case"
+        elif rid in excluded:
+            why = f"excluded by pipeline rule {excluded[rid]}"
         elif eid not in pipe.ev_times or pipe.ev_times[eid] > audit_at:
             why = "evidence unknown or captured after audit_at"
         elif pipe._foreign(req["case_id"], rid):

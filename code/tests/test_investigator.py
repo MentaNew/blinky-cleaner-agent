@@ -68,3 +68,19 @@ def test_invalid_json_gets_exactly_one_retry(tmp_path):
                         usage_dir=tmp_path / "u2")
     run2 = investigator.investigate(req, res, pipe, ident, client2, "fake-model")
     assert run2["calls"] == 2 and run2["proposal"] is None and "escalated" in run2["error"]
+
+
+def test_add_rejected_when_a_pipeline_rule_excluded_the_resource():
+    corpus = build_corpus()
+    reqs = load_requests(DATASET / "deletion_requests.csv") + load_requests(DATASET / "sample_deletion_requests.csv")
+    pipe = Pipeline(corpus, all_requests=reqs)
+    req = next(r for r in reqs if r["case_id"] == "case_33")
+    res = pipe.run_case(req)
+    # The flag normally comes from the screenshot cache (git-ignored); set it directly to test acceptance only.
+    res.flags.append("belongs_to_earlier_request:export_1260:case_52:evidence_23")
+    ident = pipe.store.resolve_request(req["email"], parse_ts(req["requested_at"]))
+    proposal = {"classification": None, "add": [{"resource_id": "export_1260", "evidence_id": "evidence_23",
+                                                  "reason": "names the person"}], "remove": [], "notes": ""}
+    corr, decisions = investigator.accept(proposal, req, res, pipe, ident)
+    assert corr["add"] == set()
+    assert any("excluded by pipeline rule" in d for d in decisions)

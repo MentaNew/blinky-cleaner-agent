@@ -148,8 +148,9 @@ def run_investigator(pipe, reqs, results, client, args):
         report.append({"case_id": res.case_id, "triggers": t, "calls": run["calls"], "tool_calls": run["tool_calls"],
                        "error": run["error"], "proposal": run["proposal"], "decisions": decisions,
                        "status_before": res.status, "status_after": new.status})
-    (BUILD / "investigator_report.jsonl").write_text("\n".join(json.dumps(x, default=str) for x in report) + "\n")
-    print(f"investigator: {sum(x['calls'] for x in report)} calls used; report -> {BUILD / 'investigator_report.jsonl'}")
+    report_path = BUILD / ("sample_investigator_report.jsonl" if args.samples else "investigator_report.jsonl")
+    report_path.write_text("\n".join(json.dumps(x, default=str) for x in report) + "\n")
+    print(f"investigator: {sum(x['calls'] for x in report)} calls used; report -> {report_path}")
     return [out[r.case_id] for r in results]
 
 

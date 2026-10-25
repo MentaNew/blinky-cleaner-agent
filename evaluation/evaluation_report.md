@@ -108,6 +108,7 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 | Timing attribution gave 3 eval cases another person's account; 124 eval cases had no account step | Diff and per-case review (account step present in every public answer) | Account ownership read from evidence of any date (accounts only); state and citations still only from evidence before `audit_at` | Samples F1 0.948 → 0.951; 36 eval rows gain the account; 3 wrong accounts (case_240, 318, 470) replaced by the requester's own; 0 status changes |
 | Retained audit records missed in 5 sample cases (09, 23, 24, 29, 30) | Coverage check of every missed id against all readable files: the records were linked to the person, but only in files captured after `audit_at` | Ownership of retained security records read from evidence of any date (record must have been observed by `audit_at`); in INCOMPLETE cases the check is a future `VERIFY_RECORD_PRESENT` with empty evidence, never a late citation | F1 0.951 → 0.965, sequence 0.531 → 0.625; 116 eval rows gain the record; 0 status changes |
 | Investigator returned empty or non-JSON final answers (4/13 on samples) | Sample run with expectation triggers | One retry with the validation error, then escalate | Covered by a fake-model test |
+| Investigator re-proposed a resource a pipeline rule had excluded on purpose (case_33 `export_1260`) | Eval investigator run | Acceptance rejects resources listed in rule-exclusion flags | Output unchanged; test added |
 | Investigator final answer empty | Final run, case_63 round 2 | Treated as "no proposal" by code (nothing applied) | Guardrail behaved correctly |
 
 ## Evaluation of the LLM components
@@ -116,7 +117,7 @@ Each row was found by a measurement or a manual review, fixed, and re-measured.
 |---|---|---|
 | Request classifier (22 batched calls) | Agreement with keyword rules on 550 texts; samples + custom cases | 549/550 agree; 1 error (sample case_15) caught by the disagreement guardrail; 0 injection flags; exactly the 10 non-deletion requests in the eval set |
 | Screenshot extraction (11 calls) | Manual review of every eval row it changed | 22 of 36 transcribed records kept (only known resource-id patterns); changed 10 eval cases, each reviewed by hand; 1 false link from free-text notes found and fixed |
-| Bounded investigator (≤6 tool calls + 1 answer per triggered case) | 3 sample cases + 10 eval cases | 0 additions (none of the triggered people has an account id anywhere); refused a same-name decoy by itself (case_04); broke the case_15 tie with a verified quote; surfaced the case_63 identity conflict |
+| Bounded investigator (≤6 tool calls + 1 answer + 1 JSON retry per triggered case) | 13 sample cases and 156 eval cases (triggers include a missing account or retained audit record) | 0 accepted additions on samples; on eval, 436 calls ($0.24), 11 proposals: 10 duplicates and 1 resource a rule had excluded on purpose, all rejected by code (the last after an acceptance fix); output unchanged. It refused a same-name decoy by itself (case_04), broke the case_15 classification tie with a verified quote, and surfaced the case_63 identity conflict |
 
 ## Full evaluation set: sanity checks
 
