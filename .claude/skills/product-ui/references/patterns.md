@@ -86,7 +86,7 @@ A per-child SVG track ending at the cutoff:
 - Debounce filter input (~90 ms) and call only `renderGrid()`, so the input is never replaced and keeps focus and caret.
 - Keyboard j/k: move a CSS class and scroll; don't re-render.
 - One delegated click handler on `tbody` instead of one per row.
-- Reference implementation: Ghost Data `ui/app/app.js` (`M(c)`, `renderGrid`, `moveKb`).
+- Implemented in the template (`M(r)`, `renderQueue` / `renderToolbar` / `renderGrid`, `moveKb`); the fuller reference is Ghost Data `ui/app/app.js`.
 
 ## Counts and labels
 Define each number once: "N open" (open = needs action and not resolved), "N requests in this workspace", "X of Y".

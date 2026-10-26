@@ -81,55 +81,93 @@
   }
   const viewFn = (k) => { const v = CONFIG.views.find((x) => x[0] === k); return (r) => v[2](r, ops, K(r)); };
   const count = (k) => rowsAll().filter(viewFn(k)).length;
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  // Per-row derived values, computed once (the grid re-renders on every keystroke and sort).
+  const memo = new WeakMap();
+  function M(r) {
+    let m = memo.get(r);
+    if (!m) {
+      const bad = kids(r).filter(CONFIG.bad);
+      m = { bad, types: [...new Set(bad.map((c) => c.type))], res: CONFIG.status(r),
+        text: `${r.id} ${r.who} ${kids(r).map((c) => c.id).join(" ")}`.toLowerCase() };
+      memo.set(r, m);
+    }
+    return m;
+  }
 
-  // ---------- queue ----------
+  // ---------- queue: shell (rare) + toolbar + grid (on filter/sort/select) ----------
   const SORTS = {
-    id: (r) => r.id, who: (r) => String(r.who).toLowerCase(), received: (r) => r[CONFIG.dueFrom], due: (r) => due(r) - +D(r[CONFIG.dueAt]),
-    result: (r) => CONFIG.status(r)[2], kids: (r) => -kids(r).filter(CONFIG.bad).length, assignee: (r) => ops.assign[K(r)] || "~",
+    id: (r) => r.id, who: (r) => String(r.who).toLowerCase(), received: (r) => r[CONFIG.dueFrom], due: (r) => due(r),
+    result: (r) => M(r).res[2], kids: (r) => -M(r).bad.length, assignee: (r) => ops.assign[K(r)] || "~",
     wf: (r) => Object.keys(WF).indexOf(wfOf(r)),
   };
   function rows() {
     const f = viewFn(ui.view), q = ui.q.trim().toLowerCase();
-    const list = rowsAll().filter((r) => f(r) && (!q || String(r.id).toLowerCase().includes(q) || String(r.who).toLowerCase().includes(q) || kids(r).some((c) => String(c.id).toLowerCase().includes(q))));
+    const list = rowsAll().filter((r) => f(r) && (!q || M(r).text.includes(q)));
     const [k, dir] = ui.sort, g = SORTS[k];
     return list.sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
   }
+  const isOpenRow = (r) => ["open", "progress"].includes(wfOf(r));
   function renderQueue() {
+    const all = rowsAll();
+    page.innerHTML = `
+      <div class="ph"><div><h1>${esc(CONFIG.entity.many)}</h1><p>${plural(all.length, CONFIG.entity.one.toLowerCase())} in ${esc(A.workspaces[ui.ws].label)} · <b>${all.filter(isOpenRow).length} open</b> (needs action, not yet resolved)</p></div>
+        <div class="actions"><button class="btn" id="exp">${icon("download")} Export CSV</button></div></div>
+      <div class="views">${CONFIG.views.slice(0, 5).map(([k, l, , cls]) => { const n = count(k); return `<button data-view="${k}" aria-pressed="${ui.view === k}">${esc(l)}<span class="n ${cls && n ? cls : ""}">${n}</span></button>`; }).join("")}
+        ${CONFIG.views.length > 5 ? `<label class="moreviews ${CONFIG.views.slice(5).some((v) => v[0] === ui.view) ? "on" : ""}"><select id="more" aria-label="More views"><option value="">More views</option>${CONFIG.views.slice(5).map(([k, l]) => `<option value="${k}" ${ui.view === k ? "selected" : ""}>${esc(l)} (${count(k)})</option>`).join("")}</select></label>` : ""}</div>
+      <div class="toolbar" id="toolbar"></div>
+      <div class="card" id="gridcard"></div>`;
+    page.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => { ui.view = b.dataset.view; ui.kb = 0; ui.sel.clear(); renderQueue(); });
+    const more = document.getElementById("more");
+    if (more) more.onchange = () => { ui.view = more.value || "all"; ui.kb = 0; ui.sel.clear(); renderQueue(); };
+    document.getElementById("exp").onclick = () => exportCsv(rows());
+    renderToolbar(); renderGrid(); nav();
+  }
+  function renderToolbar() {
+    const tb = document.getElementById("toolbar");
+    if (!tb) return;
+    tb.innerHTML = (ui.sel.size ? `<div class="bulk"><b>${ui.sel.size} selected</b><button class="btn sm" data-bulk="assign">${icon("user")} Assign to ${esc(ops.me || "me")}</button>
+          <button class="btn sm" data-bulk="progress">Mark in progress</button><button class="btn sm" data-bulk="export">${icon("download")} Export</button>
+          <button class="iconbtn" data-bulk="clear" aria-label="Clear selection" style="color:#fff">${icon("close")}</button></div>`
+        : `<label class="filter">${icon("search")}<input id="q" type="search" placeholder="Filter" value="${esc(ui.q)}" autocomplete="off"></label>`)
+      + `<div class="right"><span><kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>x</kbd> select</span></div>`;
+    const q = document.getElementById("q");
+    if (q) q.oninput = debounce(() => { ui.q = q.value; ui.kb = 0; renderGrid(); }, 90);   // never rebuild the input being typed in
+    tb.querySelectorAll("[data-bulk]").forEach((b) => b.onclick = () => bulk(b.dataset.bulk));
+  }
+  function renderGrid() {
+    const card = document.getElementById("gridcard");
+    if (!card) return;
     const list = rows();
     if (ui.kb >= list.length) ui.kb = Math.max(0, list.length - 1);
-    const th = (k, l) => `<th class="sortable" data-sort="${k}" ${ui.sort[0] === k ? `aria-sort="${ui.sort[1] > 0 ? "ascending" : "descending"}"` : ""}>${l} ${icon("sort")}</th>`;
-    page.innerHTML = `
-      <div class="ph"><div><h1>${esc(CONFIG.entity.many)}</h1><p>${esc(A.workspaces[ui.ws].label)} · ${plural(rowsAll().length, CONFIG.entity.one.toLowerCase())}</p></div>
-        <div class="actions"><button class="btn" id="exp">${icon("download")} Export CSV</button></div></div>
-      <div class="views">${CONFIG.views.map(([k, l, , cls]) => { const n = count(k); return `<button data-view="${k}" aria-pressed="${ui.view === k}">${esc(l)}<span class="n ${cls && n ? cls : ""}">${n}</span></button>`; }).join("")}</div>
-      <div class="toolbar">
-        ${ui.sel.size ? `<div class="bulk"><b>${ui.sel.size} selected</b><button class="btn sm" data-bulk="assign">${icon("user")} Assign to ${esc(ops.me || "me")}</button>
-            <button class="btn sm" data-bulk="progress">Mark in progress</button><button class="btn sm" data-bulk="export">${icon("download")} Export</button>
-            <button class="iconbtn" data-bulk="clear" aria-label="Clear selection" style="color:#fff">${icon("close")}</button></div>`
-          : `<label class="filter">${icon("search")}<input id="q" type="search" placeholder="Filter" value="${esc(ui.q)}"></label>`}
-        <div class="right"><span><kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>x</kbd> select</span></div></div>
-      <div class="card"><div class="gridwrap"><table class="grid"><thead><tr><th class="cb"><input type="checkbox" id="selall" aria-label="Select all"></th>
-        ${th("id", "ID")}${th("who", "Requester")}${th("received", "Received")}${th("due", "Due")}<th>Claim</th>${th("result", "Result")}${th("kids", esc(CONFIG.children.label))}${th("assignee", "Assignee")}${th("wf", "Status")}</tr></thead>
-        <tbody>${list.map((r, i) => { const bad = kids(r).filter(CONFIG.bad); const types = [...new Set(bad.map((c) => c.type))];
+    const th = (k, l, cls = "") => `<th class="sortable ${cls}" data-sort="${k}" ${ui.sort[0] === k ? `aria-sort="${ui.sort[1] > 0 ? "ascending" : "descending"}"` : ""}>${l} ${icon("sort")}</th>`;
+    const prev = (card.querySelector(".gridwrap") || {}).scrollTop || 0;
+    card.innerHTML = `<div class="gridwrap"><table class="grid"><thead><tr><th class="cb"><input type="checkbox" id="selall" aria-label="Select all"></th>
+        ${th("id", "ID")}${th("who", "Requester", "opt")}${th("received", "Received", "opt")}${th("due", "Due", "opt")}<th class="opt">Claim</th>${th("result", "Result")}${th("kids", esc(CONFIG.children.label))}${th("wf", "Status", "opt")}</tr></thead>
+        <tbody>${list.map((r, i) => { const m = M(r);
           return `<tr data-id="${esc(r.id)}" class="${ui.open === r.id ? "cur" : ""} ${i === ui.kb && ui.open !== r.id ? "kb" : ""}">
           <td class="cb"><input type="checkbox" data-sel="${esc(r.id)}" ${ui.sel.has(r.id) ? "checked" : ""} aria-label="Select ${esc(r.id)}"></td>
-          <td class="id">${esc(r.id)}</td><td class="email id">${esc(String(r.who).toLowerCase())}</td><td>${fmtD(r[CONFIG.dueFrom])}</td><td>${dueCell(r)}</td>
-          <td><span class="claimcell">${CONFIG.mismatch(r) ? `<span class="mm" title="Contradicted">${icon("mismatch")}</span>` : ""}${esc(r.claim)}</span></td><td>${pill(r)}</td>
-          <td>${bad.length ? `<span class="sysicons"><span class="n">${bad.length}</span>${types.map((t) => icon(t)).join("")}</span>` : '<span class="zero">0</span>'}</td>
-          <td>${assignee(r)}</td><td><span class="wf ${wfOf(r)}">${WF[wfOf(r)]}</span></td></tr>`; }).join("")}</tbody></table>
+          <td class="id">${esc(r.id)}</td><td class="email id opt">${esc(String(r.who).toLowerCase())}</td><td class="opt">${fmtD(r[CONFIG.dueFrom])}</td><td class="opt">${dueCell(r)}</td>
+          <td class="opt claim">${esc(r.claim)}</td><td>${pill(r)}</td>
+          <td><span class="recs"><span class="n ${m.bad.length ? "" : "zero"}">${m.bad.length}</span>${m.types.map((t) => `<span class="schip alive">${icon(t)}</span>`).join("")}</span></td>
+          <td class="opt"><span class="wf ${wfOf(r)}">${WF[wfOf(r)]}</span></td></tr>`; }).join("")}</tbody></table>
         ${list.length ? "" : `<div class="empty">${icon("search")}<h3>Nothing matches</h3><p>Try another view or clear the filter.</p></div>`}</div>
-        <div class="gridfoot"><span>${plural(list.length, "row")}</span><span>Due: ${ops.dueDays} days after receipt · change in Settings</span></div></div>`;
-    page.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => { ui.view = b.dataset.view; ui.kb = 0; ui.sel.clear(); renderQueue(); });
-    page.querySelectorAll("[data-sort]").forEach((h) => h.onclick = () => { ui.sort = [h.dataset.sort, ui.sort[0] === h.dataset.sort ? -ui.sort[1] : 1]; renderQueue(); });
-    const q = document.getElementById("q");
-    if (q) q.oninput = () => { ui.q = q.value; const p = q.selectionStart; renderQueue(); const n = document.getElementById("q"); n.focus(); n.setSelectionRange(p, p); };
-    page.querySelectorAll("tbody tr").forEach((tr) => tr.onclick = (e) => { if (!e.target.closest(".cb")) go(`#/queue/${ui.ws}/${tr.dataset.id}`); });
-    page.querySelectorAll("[data-sel]").forEach((cb) => cb.onchange = () => { cb.checked ? ui.sel.add(cb.dataset.sel) : ui.sel.delete(cb.dataset.sel); renderQueue(); });
-    document.getElementById("selall").onchange = (e) => { list.forEach((r) => e.target.checked ? ui.sel.add(r.id) : ui.sel.delete(r.id)); renderQueue(); };
-    document.getElementById("exp").onclick = () => exportCsv(list);
-    page.querySelectorAll("[data-bulk]").forEach((b) => b.onclick = () => bulk(b.dataset.bulk));
-    scrollWithin(page.querySelector(".gridwrap"), page.querySelector("tr.kb, tr.cur"));
-    nav();
+      <div class="gridfoot"><span>${plural(list.length, "row")}${ui.view !== "all" || ui.q ? ` of ${rowsAll().length}` : ""}</span><span>Due = received + ${ops.dueDays} days · change in Settings</span></div>`;
+    card.querySelector(".gridwrap").scrollTop = prev;
+    card.querySelectorAll("[data-sort]").forEach((h) => h.onclick = () => { ui.sort = [h.dataset.sort, ui.sort[0] === h.dataset.sort ? -ui.sort[1] : 1]; renderGrid(); });
+    card.querySelector("tbody").onclick = (e) => {      // one delegated handler for all rows
+      const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+      const cb = e.target.closest("[data-sel]");
+      if (cb) { cb.checked ? ui.sel.add(cb.dataset.sel) : ui.sel.delete(cb.dataset.sel); renderToolbar(); return; }
+      if (!e.target.closest(".cb")) go(`#/queue/${ui.ws}/${tr.dataset.id}`);
+    };
+    document.getElementById("selall").onchange = (e) => { list.forEach((r) => e.target.checked ? ui.sel.add(r.id) : ui.sel.delete(r.id)); renderToolbar(); renderGrid(); };
+    scrollWithin(card.querySelector(".gridwrap"), card.querySelector("tr.kb, tr.cur"));
+  }
+  function moveKb(list) {   // keyboard highlight without re-rendering
+    document.querySelectorAll("#gridcard tr.kb").forEach((t) => t.classList.remove("kb"));
+    const r = list[ui.kb], tr = r && document.querySelector(`#gridcard tr[data-id="${CSS.escape(String(r.id))}"]`);
+    if (tr) { tr.classList.add("kb"); scrollWithin(document.querySelector("#gridcard .gridwrap"), tr); }
   }
   function bulk(kind) {
     const sel = rowsAll().filter((r) => ui.sel.has(r.id));
@@ -149,11 +187,11 @@
   // ---------- drawer ----------
   const drawer = document.getElementById("drawer");
   function openDrawer(r, full) {
-    ui.open = r.id; drawer.className = `drawer open ${full ? "full" : ""}`; drawer.setAttribute("aria-hidden", "false");
+    ui.open = r.id; drawer.className = `drawer open ${full ? "full" : ""}`; drawer.setAttribute("aria-hidden", "false"); document.body.classList.toggle("drawer-open", !full);
     if (full) { page.innerHTML = ""; page.appendChild(drawer); } else if (drawer.parentNode !== document.body) document.body.appendChild(drawer);
     renderDrawer(r, full);
   }
-  function closeDrawer() { if (drawer.parentNode !== document.body) document.body.appendChild(drawer); drawer.className = "drawer"; drawer.setAttribute("aria-hidden", "true"); ui.open = null; ui.evOpen = null; }
+  function closeDrawer() { if (drawer.parentNode !== document.body) document.body.appendChild(drawer); drawer.className = "drawer"; drawer.setAttribute("aria-hidden", "true"); drawer.innerHTML = ""; document.body.classList.remove("drawer-open"); ui.open = null; ui.evOpen = null; }
   function renderDrawer(r, full) {
     const tabs = [["overview", "Overview"], ["kids", CONFIG.children.label, kids(r).length], ["plan", "Plan", (r.steps || []).length], ["evidence", "Evidence"], ["activity", "Activity"]];
     drawer.innerHTML = `<div class="dh">
@@ -175,7 +213,7 @@
     document.getElementById("a-pack").onclick = () => { download(`${r.id}-evidence.json`, JSON.stringify({ row: r, evidence: kids(r).map((c) => A.evidence[c.ev]).filter(Boolean) }, null, 2), "application/json"); logAction(r, "Evidence exported"); toast("Evidence exported"); };
     wire(r, full);
   }
-  const behind = () => { if (route.page === "queue") renderQueue(); nav(); };
+  const behind = () => { if (route.page === "queue") renderGrid(); nav(); };
   function tabBody(r) {
     if (ui.tab === "kids") return `<div class="card"><table class="sub"><thead><tr><th>${esc(CONFIG.children.label)}</th><th>Type</th><th>Required</th><th>State</th><th>Evidence</th><th></th></tr></thead><tbody>
       ${kids(r).map((c) => `<tr><td><span class="recid ${CONFIG.bad(c) ? "alive" : CONFIG.gone(c) ? "gone" : ""}"><span class="chip">${icon(c.type)}</span><span class="name">${esc(c.id)}</span></span></td>
@@ -199,7 +237,7 @@
     }
     const bad = kids(r).filter(CONFIG.bad);
     return `<div class="card"><div class="summary">
-        <div><div class="k">Claim</div><div class="v"><span class="claimtxt ${CONFIG.mismatch(r) ? "wrong" : ""}">${esc(r.claim)}</span></div></div>
+        <div><div class="k">Claim</div><div class="v">${esc(r.claim)}</div></div>
         <div><div class="k">Result</div><div class="v">${pill(r)}</div><div class="s">Checked ${fmtDT(r[CONFIG.dueAt])}</div></div>
         <div class="finding ${bad.length ? "" : "ok"}">${icon(bad.length ? "ghost" : "remediation")}<div>${bad.length ? `${plural(bad.length, CONFIG.children.label.toLowerCase().replace(/s$/, ""))} still in violation: ${bad.map((c) => esc(c.id)).join(", ")}.` : "Everything is as required."}</div></div></div></div>
       ${r.text ? `<div class="card"><div class="card-h">${icon("comment")} Original input</div><div class="card-b"><p class="reqtext">${esc(r.text)}</p></div></div>` : ""}
@@ -238,8 +276,8 @@
   const NAV = [["overview", "Overview", "overview"], ["queue", CONFIG.entity.many, "cases"], ["settings", "Settings", "settings"]];
   function nav() {
     const p = route.page === "item" ? "queue" : route.page;
-    document.getElementById("nav").innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" ${p === k ? 'aria-current="page"' : ""}>${icon(i)}${esc(l)}${k === "queue" ? `<span class="cnt">${rowsAll().filter((r) => ["open", "progress"].includes(wfOf(r))).length}</span>` : ""}</a>`).join("");
-    document.getElementById("side-foot").innerHTML = `Exported <b>${esc(String(A.generated_at || "").slice(0, 16).replace("T", " "))}</b>`;
+    document.getElementById("nav").innerHTML = NAV.map(([k, l, i]) => `<a href="#/${k}" ${p === k ? 'aria-current="page"' : ""}>${icon(i)}${esc(l)}${k === "queue" ? `<span class="cnt" title="Needs action and not yet resolved">${rowsAll().filter(isOpenRow).length} open</span>` : ""}</a>`).join("");
+    document.getElementById("side-foot").innerHTML = `${plural(rowsAll().length, CONFIG.entity.one.toLowerCase())} in this workspace<br>Exported <b>${esc(String(A.generated_at || "").slice(0, 16).replace("T", " "))}</b>`;
   }
   const wsSel = document.getElementById("ws");
   wsSel.innerHTML = wsKeys.map((k) => `<option value="${esc(k)}">${esc(A.workspaces[k].label)}</option>`).join("");
@@ -266,7 +304,7 @@
     nav();
   }
   const gq = document.getElementById("gq");
-  gq.oninput = () => { ui.q = gq.value; ui.view = "all"; if (route.page !== "queue" || ui.open) go("#/queue"); else renderQueue(); };
+  gq.oninput = debounce(() => { ui.q = gq.value; ui.view = "all"; if (route.page !== "queue" || ui.open) go("#/queue"); else renderGrid(); }, 90);
   document.addEventListener("keydown", (e) => {
     const t = e.target, typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
     if (e.key === "Escape") { if (typing) t.blur(); else if (ui.open) go(route.page === "item" ? `#/queue/${ui.ws}/${ui.open}` : "#/queue"); return; }
@@ -274,9 +312,9 @@
     if (e.key === "/") { e.preventDefault(); gq.focus(); return; }
     if (route.page !== "queue") return;
     const list = rows();
-    if (e.key === "j" || e.key === "k") { ui.kb = Math.max(0, Math.min(list.length - 1, ui.kb + (e.key === "j" ? 1 : -1))); if (ui.open && list[ui.kb]) go(`#/queue/${ui.ws}/${list[ui.kb].id}`); else renderQueue(); e.preventDefault(); }
+    if (e.key === "j" || e.key === "k") { ui.kb = Math.max(0, Math.min(list.length - 1, ui.kb + (e.key === "j" ? 1 : -1))); if (ui.open && list[ui.kb]) go(`#/queue/${ui.ws}/${list[ui.kb].id}`); else moveKb(list); e.preventDefault(); }
     else if (e.key === "Enter" && list[ui.kb]) go(`#/queue/${ui.ws}/${list[ui.kb].id}`);
-    else if (e.key === "x" && list[ui.kb]) { const id = list[ui.kb].id; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); renderQueue(); }
+    else if (e.key === "x" && list[ui.kb]) { const id = list[ui.kb].id; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); renderToolbar(); renderGrid(); }
   });
   window.addEventListener("hashchange", route);
   route();
