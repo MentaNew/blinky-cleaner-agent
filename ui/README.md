@@ -1,4 +1,13 @@
-# Ghost Data · audit register (UI v1.2)
+# Ghost Data · UI
+
+**Product UI (current):** open `ui/app/index.html` after building `ui/data.js` (below). A SaaS-style app: Cases queue
+(views, sort, bulk select, keys `j`/`k`/`Enter`/`x`/`/`), a case drawer (Overview, Records, Remediation, Timeline,
+Evidence with real screenshots, Activity), and an Overview page. Assignee, status, comments and the deadline setting
+are kept in your browser only; due dates are derived (received + N days, measured at the audit cutoff).
+
+The older views below (`ui/index.html` v1.2 and `ui/v2.html`) are kept for reference.
+
+## Audit register (v1.2)
 
 A read-only, static view of the audit results: open it in a browser, no server needed.
 
