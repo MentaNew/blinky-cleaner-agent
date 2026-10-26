@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -71,18 +72,55 @@ def excerpt(u) -> str:
     return " ".join(parts)[:240]
 
 
+def rules_by_category() -> dict:
+    out: dict = {}
+    for r in csv.DictReader(open(DATASET / "deletion_rules.csv", newline="")):
+        out.setdefault(r["data_category"], []).append(r)
+    return out
+
+
 def main() -> int:
     corpus = build_corpus(client=LLMClient(allow_calls=False), model=configured_model())
     manifest = corpus.manifest
     activity = {r["activity_id"]: r for r in csv.DictReader(open(DATASET / "system_activity.csv", newline=""))}
     evidence = {}
 
+    raw_cache: dict = {}
+    lines_for: dict = {}          # evidence_id -> resource_id -> raw lines that mention the resource
+
+    def raw_lines(eid: str, rid: str) -> list[str]:
+        """The actual lines of the evidence file that mention the resource (text files and PDF text only)."""
+        if eid not in manifest:
+            return []
+        path = DATASET / manifest[eid]["file_path"]
+        if eid not in raw_cache:
+            if path.suffix.lower() in (".json", ".log", ".txt", ".sql"):
+                raw_cache[eid] = path.read_text().splitlines()
+            elif path.suffix.lower() == ".pdf":
+                from ghost.ingest.documents import pdf_text
+                raw_cache[eid] = pdf_text(path).splitlines()
+            elif eid in corpus.vision_text:
+                raw_cache[eid] = corpus.vision_text[eid].splitlines()
+            else:
+                raw_cache[eid] = []
+        pat = re.compile(r"(?<![\w])" + re.escape(rid) + r"(?![\w])")
+        hits = [ln.strip()[:320] for ln in raw_cache[eid] if pat.search(ln)]
+        return hits[:5]
+
+    def kind_of(path: str) -> str:
+        p = path.lower()
+        if p.endswith(".sql"): return "db"
+        if p.endswith(".log"): return "log"
+        if p.endswith(".pdf"): return "pdf"
+        if p.endswith(".png"): return "image"
+        return "record"
+
     def note_evidence(eid: str):
         if not eid or eid in evidence:
             return
         if eid in manifest:
             m = manifest[eid]
-            evidence[eid] = {"t": m["captured_at"], "path": m["file_path"], "origin": m["origin"], "kind": "file"}
+            evidence[eid] = {"t": m["captured_at"], "path": m["file_path"], "origin": m["origin"], "kind": kind_of(m["file_path"])}
         elif eid in activity:
             a = activity[eid]
             evidence[eid] = {"t": a["event_time"], "kind": "activity", "type": a["event_type"],
@@ -111,6 +149,8 @@ def main() -> int:
                     note_evidence(o.evidence_id)
                     unit = next((u for u in corpus.by_resource.get(a["resource_id"], [])
                                  if u.evidence_id == o.evidence_id and u.observed_at == o.observed_at), None)
+                    if o.explicit and o.evidence_id in manifest:
+                        lines_for.setdefault(o.evidence_id, {}).setdefault(a["resource_id"], raw_lines(o.evidence_id, a["resource_id"]))
                     marks.append({"t": o.observed_at.isoformat(), "ev": o.evidence_id, "state": o.state,
                                   "explicit": o.explicit, "copy": o.copy,
                                   "admissible": evidence.get(o.evidence_id, {}).get("t", "") <= req["audit_at"]
@@ -151,8 +191,9 @@ def main() -> int:
         "samples": case_set("sample_deletion_requests.csv", BUILD / "sample_predictions.csv",
                             BUILD / "sample_diagnostics.jsonl", BUILD / "sample_investigator_report.jsonl",
                             DATASET / "sample_output.csv"),
-        "rules": {r["data_category"]: r for r in csv.DictReader(open(DATASET / "deletion_rules.csv", newline=""))},
+        "rules": rules_by_category(),
         "evidence": evidence,
+        "lines": lines_for,
         "story": STORY,
     }
     out = ROOT / "ui" / "data.js"

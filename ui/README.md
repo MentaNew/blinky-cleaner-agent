@@ -1,4 +1,4 @@
-# Ghost Data · audit register (UI v1)
+# Ghost Data · audit register (UI v1.2)
 
 A read-only, static view of the audit results: open it in a browser, no server needed.
 
@@ -13,8 +13,11 @@ Views:
 - **Register:** all cases; reported claim vs audit verdict, records left, recurrence paths, notes. Filters,
   search, keys `j`/`k`, `Enter`, `/`. Switch between the evaluation set and the public samples (with expected answers).
 - **Case file:** claim vs verdict, the timeline (one track per record, the audit cutoff, inadmissible time hatched,
-  ghosts as hollow red marks; click a mark for its exhibit), verdict per record, the plan, rules that fired, the
-  investigator's proof chains, and the expected-answer diff for samples. `Esc` returns to the register.
+  ghosts as hollow red marks), verdict per record, the plan, rules that fired, the investigator's proof chains, and
+  the expected-answer diff for samples. `Esc` returns to the register.
+- **Side panel:** click a timeline mark or evidence id (exhibit: source, capture time, the file's own lines, the real
+  screenshot or PDF), a record or step (policy and history), a rule chip, or "view proof". `Esc` closes it, `←`/`→`
+  move between a record's exhibits. ⓘ buttons explain each section; "key" shows the timeline legend.
 - **Guided reading:** five real cases, each showing one idea (replica drift, earlier request, the time guard,
   record content vs catalog, restore not proven blocked).
 
