@@ -18,5 +18,8 @@ Views:
 - **Guided reading:** five real cases, each showing one idea (replica drift, earlier request, the time guard,
   record content vs catalog, restore not proven blocked).
 
+Visual identity "Ledger ink": ink-blue structure, red violations, ochre uncertainty. `index.html?skin=plain` shows the
+original monochrome version.
+
 Fonts (Source Serif 4, IBM Plex Mono) load from Google Fonts when online; offline the page falls back to Georgia and
 the system monospace. Design notes and decisions: `docs/UI.md` (private).

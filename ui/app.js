@@ -61,6 +61,8 @@
     }
     return out;
   }
+  const CHIP_KIND = { "abstained": "u", "inferred": "u", "no account": "u", "no audit record": "u", "nothing found": "u",
+    "conflict": "x", "earlier request": "x", "already gone": "x", "recreated": "x", "investigated": "i" };
   function chipLabels(c) {
     const m = { workflow_ambiguous: "abstained", belongs_to_earlier_request: "earlier request", gone_before_request: "already gone",
       identity_conflict: "conflict", recreated_after_deletion: "recreated", state_basis: "inferred", expected_account_missing: "no account",
@@ -106,8 +108,8 @@
         <span class="keys" style="margin-left:auto"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>/</kbd> search</span>
       </div></div>
       <div class="wrap">
-        <p class="lede"><b>${del.length}</b> deletion requests audited at their cutoff.
-          For <span class="red">${contra.length}</span> of them the workflow reported <span class="mono">COMPLETE</span>, yet the evidence says otherwise.
+        <p class="lede"><b class="hl">${del.length}</b> deletion requests audited at their cutoff.
+          For <span class="red hl-red">${contra.length}</span> of them the workflow reported <span class="mono">COMPLETE</span>, yet the evidence says otherwise.
           Across all requests, <b>${left}</b> records still hold personal data and <b>${rsk}</b> flows or backups can bring it back.
           ${na ? `${plural(na, "request")} did not authorize deletion.` : ""}
           ${gold !== null ? `<br><span class="muted">Against the expected answers: ${gold} of ${all.length} cases match step for step.</span>` : ""}</p>
@@ -119,14 +121,14 @@
           <thead><tr><th style="padding-left:8px">Case</th><th class="c-who">Requester</th><th>Workflow said</th><th>Audit verdict</th>
             <th>Remaining</th><th>Can recur</th><th class="c-rules">Notes</th>${st.set === "samples" ? "<th>Expected</th>" : ""}</tr></thead>
           <tbody>${rows.map((c, i) => `
-            <tr data-id="${esc(c.id)}" class="${i === st.sel ? "sel" : ""}" tabindex="-1">
+            <tr data-id="${esc(c.id)}" class="${i === st.sel ? "sel" : ""} ${contradicted(c) ? "contra" : ""}" tabindex="-1">
               <td class="c-id">${esc(c.id)}</td>
               <td class="c-who" title="${esc(c.email)}">${esc(c.email)}</td>
               <td class="claim">${contradicted(c) ? `<s>${esc(c.reported_status)}</s>` : esc(c.reported_status)}</td>
-              <td><span class="verdict ${c.status === "INCOMPLETE" ? "bad" : ""}">${esc(c.status.replace("_", " "))}</span></td>
+              <td><span class="verdict ${c.status === "INCOMPLETE" ? "bad" : c.status === "COMPLETE" ? "good" : "na"}">${esc(c.status.replace("_", " "))}</span></td>
               <td><span class="count ${remaining(c) ? "" : "zero"}">${remaining(c)}</span></td>
               <td><span class="count ${risks(c) ? "" : "zero"}">${risks(c)}</span></td>
-              <td class="c-rules"><span class="chips">${chipLabels(c).map((x) => `<span>${esc(x)}</span>`).join("")}</span></td>
+              <td class="c-rules"><span class="chips">${chipLabels(c).map((x) => `<span class="ch ${CHIP_KIND[x] || ""}">${esc(x)}</span>`).join("")}</span></td>
               ${st.set === "samples" ? `<td>${exactMatch(c) ? '<span class="match-ok">exact</span>' : c.gold && c.gold.status === c.status ? '<span class="match-bad">steps differ</span>' : '<span class="match-bad">status differs</span>'}</td>` : ""}
             </tr>`).join("")}</tbody>
         </table>
@@ -179,7 +181,6 @@
     let body = "";
     res.forEach((r, i) => {
       const y = TOP + i * RH + RH / 2;
-      if (focus && r.id === focus) body += `<rect class="focus-row" x="0" y="${TOP + i * RH}" width="${W}" height="${RH}"/>`;
       body += `<line class="rowline" x1="0" x2="${W}" y1="${TOP + (i + 1) * RH}" y2="${TOP + (i + 1) * RH}"/>`;
       body += `<text class="track-label" x="0" y="${y - 2}">${esc(r.id)}</text><text class="track-sub" x="0" y="${y + 11}">${esc(r.system)} · must ${esc(TARGET[r.target] || r.target)}</text>`;
       body += `<line x1="${LW}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#dcdbd5"/>`;
@@ -203,9 +204,12 @@
         body += `<g class="mark" data-r="${i}" data-m="${j}" opacity="${m.admissible ? (pinned ? .55 : 1) : .32}" tabindex="0" role="button" aria-label="${esc(m.ev)} ${esc(m.state)}"><rect class="hit" x="${x - 9}" y="${y - 10}" width="18" height="20" fill="transparent"/>${g}<title>${esc(m.ev)} · ${esc(m.state)} · ${esc(fmt(m.t))}${pinned ? " (outside the window)" : ""}</title></g>`;
       });
     });
+    // Focus band first, so the cutoff / request lines and marks are drawn over it.
+    const fi = focus ? res.findIndex((r) => r.id === focus) : -1;
+    const focusBand = fi >= 0 ? `<rect class="focus-row" x="0" y="${TOP + fi * RH}" width="${W}" height="${RH}"/>` : "";
     const svg = `<svg class="tl" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Timeline of each record's observations around the audit cutoff">
       <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#dcdbd5" stroke-width="1.2"/></pattern></defs>
-      <rect x="${xa}" y="${TOP - 6}" width="${W - R - xa}" height="${H - BOT - TOP + 6}" fill="url(#hatch)"/>
+      ${focusBand}<rect x="${xa}" y="${TOP - 6}" width="${W - R - xa}" height="${H - BOT - TOP + 6}" fill="url(#hatch)"/>
       <g class="axis">${ticks.map((t) => { const x = LW + ((+t - t0) / (t1 - t0)) * (W - LW - R); return `<line x1="${x}" x2="${x}" y1="${H - BOT}" y2="${H - BOT + 4}" stroke="#8a8a8f"/><text x="${x}" y="${H - 8}" text-anchor="middle">${mon(t)}</text>`; }).join("")}
         <line x1="${LW}" x2="${W - R}" y1="${H - BOT}" y2="${H - BOT}" stroke="#18181a"/></g>
       ${vline(c.requested_at, "requested", "req")}${vline(c.reported_at, "reported", "rep")}${vline(c.audit_at, "AUDIT CUTOFF", "audit")}
@@ -365,6 +369,8 @@
     } else if (!onRegister && e.key === "Escape") go("#/");
     else if (onRegister && inInput && e.key === "Escape") e.target.blur();
   });
+  // Visual identity: "Ledger ink" (skin a). ?skin=plain shows the original monochrome version.
+  document.body.dataset.skin = new URLSearchParams(location.search).get("skin") || "a";
   window.addEventListener("hashchange", route);
   document.getElementById("foot").innerHTML = `<span>read-only view of the audit results · exported ${esc(fmt(G.generated_at))} UTC</span><span>${G.eval.length} evaluation cases · ${G.samples.length} public samples · ${Object.keys(G.evidence).length} evidence items</span>`;
   route();
