@@ -29,3 +29,17 @@ code.zip
 docs/
 # Generated UI data (ui/build_data.py)
 ui/data.js
+
+# Claude Code / AI-assistant files (local only)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+
+# Conversation exports and archives
+/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.txt
+*.zip
+
+# Personal screenshots and images at the repo root (dataset images stay tracked)
+/*.png
+/*.jpg
+/*.jpeg
