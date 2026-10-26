@@ -74,6 +74,11 @@ AGENTS.md / CLAUDE.md), give 2–3 options with a recommendation for each decisi
 - **The source next to any summary:** show the original request or input text in its own card, and let every
   claim link to its evidence.
 - **Keyboard:** `/` search, `j`/`k` move, `Enter` open, `x` select, `Esc` close.
+- **Labelled counts:** one meaning per number everywhere ("354 open", "518 requests in this workspace").
+- **At most 5 main tabs;** the rest under "More views". Hide empty or optional columns behind a Columns menu.
+- **Drawer about 560px,** with the grid collapsing to its key columns while it is open.
+- **Customer copy, not telemetry:** model and tool call counts only behind a "developer details" setting.
+- **Fast typing:** cache derived values per row, debounce the filter, re-render only the grid (see patterns.md).
 
 ## Honesty rules (non-negotiable)
 - Facts come only from the export. Never hardcode or invent numbers, names or statuses.

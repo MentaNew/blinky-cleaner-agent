@@ -28,3 +28,21 @@ Four iterations, all on the same real data. Each was rejected for a clear reason
    with proof and the verdict, never as "AI insights".
 10. **Verify visually yourself.** Most bugs were visible only in screenshots: overlapping labels, wrapped meta rows,
     the page scrolling under a sticky header.
+
+## Round 2 lessons (trust and speed)
+11. **Every number has one meaning and a label.** "354" in the sidebar, "518" on a tab and "550" in a footer looked
+    like bugs. Write "354 open", "518 requests in this workspace", "508 of 518 requests".
+12. **The deadline maths is the first thing a compliance buyer checks.** Use the legal rule (e.g. GDPR: one calendar
+    month), say it in the column tooltip and footer, and pick the reference time on purpose (today vs the data's
+    snapshot time). The same "27d left" on every row exposed a bad reference.
+13. **Developer telemetry is not product copy.** "4 model calls · 10 tool calls" belongs behind a debug toggle;
+    customers read "Automated review: no additional records found".
+14. **Leftovers from older designs leak** (an uppercase strikethrough from the editorial version). Re-read the copy and
+    styles after a redesign.
+15. **Empty columns make the product look unused.** Hide them by default (a Columns menu) and show them when they get data.
+16. **5 tabs at most,** in priority order; everything else goes under "More views".
+17. **A drawer must not hide what you compare.** Make it narrower and collapse the grid to the key columns while it is open.
+18. **The accent colour never encodes data;** volume bars are neutral, red only for the bad subset, and charts reuse
+    the pill hues.
+19. **Typing lag kills the "real product" feeling.** Cache per-row derived values, split the page into a shell and a
+    grid, debounce the filter, and never rebuild the input you are typing in.

@@ -77,3 +77,21 @@ A per-child SVG track ending at the cutoff:
 - **End label:** the result ("Still present" in red for a violation).
 - **Axis ticks:** start, requested, reported (staggered if close), and the cutoff once.
 - Leave out evidence after the cutoff, and say how many items were left out.
+
+## Performance (needed above ~200 rows)
+- Cache per-row derived values once, in a `WeakMap` keyed by the row object: counts, result, due date, a lower-cased
+  search string, and the icon sets.
+- Split the queue page into `renderQueue()` (header, tabs, toolbar: rare) and `renderGrid()` (table + footer: on
+  filter, sort or select). Keep the grid's `scrollTop` across re-renders.
+- Debounce filter input (~90 ms) and call only `renderGrid()`, so the input is never replaced and keeps focus and caret.
+- Keyboard j/k: move a CSS class and scroll; don't re-render.
+- One delegated click handler on `tbody` instead of one per row.
+- Reference implementation: Ghost Data `ui/app/app.js` (`M(c)`, `renderGrid`, `moveKb`).
+
+## Counts and labels
+Define each number once: "N open" (open = needs action and not resolved), "N requests in this workspace", "X of Y".
+Tabs, sidebar badge, page subtitle, KPIs and footer must use these definitions.
+
+## Compact grid while the drawer is open
+Mark optional columns with `.opt`. `body.drawer-open table.grid .opt { display:none }`, and pad `#page` on the right
+by the drawer width, so the key columns stay visible next to the drawer.
