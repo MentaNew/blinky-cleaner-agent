@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blinky · proves whether a customer's data is really deleted</title>
+<meta name="description" content="Blinky audits deletion requests: it finds every copy of a person's data across databases, logs, PDFs and screenshots, and proves whether the deletion is complete. The model investigates; code verifies. Try the working demo.">
+<meta property="og:title" content="Blinky · proves whether a customer's data is really deleted">
+<meta property="og:description" content="#113 of 4,094 agents at the HackerRank Orchestrate hackathon (October 2026). A working demo of its case-review app, in your browser.">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 22 22%22%3E%3Crect x=%221%22 y=%221%22 width=%2220%22 height=%2220%22 rx=%226%22 fill=%22%231e2a44%22/%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%225%22 fill=%22none%22 stroke=%22%23e8ecf5%22 stroke-width=%221.6%22/%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%221.8%22 fill=%22%23e8ecf5%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="demo.css">
+<style>
+  :root { --ink: #111827; --soft: #4b5563; --line: #e3e6eb; --bg: #f5f6f8; --navy: #1e2a44; --accent: #3b5bdb; --bad: #a3261a; --ok: #11683a; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  header.top { border-bottom: 1px solid var(--line); background: #fff; }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; text-decoration: none; }
+  .top nav { display: flex; gap: 18px; font-size: 15px; }
+  .top nav a { color: var(--soft); text-decoration: none; }
+  .top nav a:hover { color: var(--ink); }
+  .hero { padding: 64px 0 40px; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 14px; }
+  .badge b { color: var(--accent); }
+  h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.05; letter-spacing: -0.035em; margin: 18px 0 0; max-width: 17ch; }
+  .lede { font-size: 19px; color: var(--soft); max-width: 62ch; margin: 18px 0 0; }
+  .lede b { color: var(--ink); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none; }
+  .btn.primary { background: var(--navy); color: #fff; }
+  .btn.ghost { border: 1px solid #b9bec6; background: #fff; }
+  main > section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -0.025em; margin: 0 0 8px; }
+  .sub { color: var(--soft); margin: 0 0 24px; max-width: 70ch; }
+  .demo-grid { display: grid; gap: 28px; }
+  @media (min-width: 1000px) { .demo-grid { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
+  .try { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; font-size: 15.5px; }
+  .try h3 { margin: 0 0 10px; font-size: 16px; }
+  .try ol { margin: 0; padding-left: 20px; list-style: decimal; }
+  .try li { margin: 6px 0; }
+  .note { margin-top: 12px; color: var(--soft); font-size: 14px; }
+  .flow { display: grid; gap: 10px; counter-reset: s; }
+  @media (min-width: 800px) { .flow { grid-template-columns: repeat(5, 1fr); } }
+  .flow div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 15px; }
+  .flow div::before { counter-increment: s; content: counter(s); display: block; font: 600 12px ui-monospace, Menlo, monospace; color: var(--soft); margin-bottom: 4px; }
+  .investigator { margin-top: 14px; padding: 16px; border-radius: 12px; background: #fff; border: 1px dashed #9aa6c4; font-size: 15.5px; }
+  .investigator b { color: var(--navy); }
+  .stats { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (min-width: 800px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+  .stats div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .stats b { display: block; font-size: 28px; letter-spacing: -0.02em; }
+  .stats span { color: var(--soft); font-size: 14.5px; }
+  .caveat { margin-top: 14px; color: var(--soft); font-size: 15px; max-width: 75ch; }
+  .real { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15.5px; }
+  .real th, .real td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .real th { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--soft); background: #fafbfc; }
+  .stack { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stack span { padding: 6px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 14.5px; }
+  footer { padding: 32px 0 56px; color: var(--soft); font-size: 14.5px; border-top: 1px solid var(--line); }
+  .skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; background: #fff; padding: 8px 12px; z-index: 10; }
+</style>
+</head>
+<body>
+<a class="skip" href="#demo-section">Skip to the demo</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#1e2a44"/><circle cx="11" cy="11" r="5" fill="none" stroke="#e8ecf5" stroke-width="1.6"/><circle cx="11" cy="11" r="1.8" fill="#e8ecf5"/></svg>
+      Blinky
+    </a>
+    <nav aria-label="Page">
+      <a href="#demo-section">Demo</a>
+      <a href="#how">How it works</a>
+      <a href="#results">Results</a>
+      <a href="https://github.com/MentaNew/blinky-cleaner-agent">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="badge"><b>#113 of 4,094</b> HackerRank Orchestrate AI agent hackathon · October 2026</span>
+    <h1>Proves whether a customer's data is really deleted.</h1>
+    <p class="lede">A deletion workflow says “Complete”, yet the person's data survives in a replica, a support ticket, a backup, or a sync job that keeps copying it back. Blinky finds every copy across databases, logs, PDFs and screenshots, decides whether the deletion is truly complete, and writes the ordered plan to finish it. <b>The model investigates; code verifies.</b></p>
+    <div class="actions">
+      <a class="btn primary" href="#demo-section">Try the demo ↓</a>
+      <a class="btn ghost" href="https://github.com/MentaNew/blinky-cleaner-agent">View the code ↗</a>
+    </div>
+  </div>
+
+  <section id="demo-section">
+    <div class="wrap">
+      <h2>Try it</h2>
+      <p class="sub">A working recreation of Blinky's case-review app on seven of the 518 challenge cases, with the answers Blinky actually submitted. The request classifier, the deletion policy, the step builder and the output validator run in your browser.</p>
+      <div class="demo-grid">
+        <div id="demo" aria-label="Blinky demo"></div>
+        <aside class="try">
+          <h3>Things to try</h3>
+          <ol>
+            <li>Filter <b>Claim ≠ verdict</b>: the workflow said COMPLETE, the audit disagrees.</li>
+            <li>Open <b>case_62</b>: the request came from an email the person had replaced; only the change log links it to them.</li>
+            <li>In <b>Plan</b>, press <b>Shuffle the steps</b> and watch the validator catch the bad order.</li>
+            <li>In <b>Evidence</b>, read the actual SQL rows, log lines and screenshots each step cites.</li>
+            <li>In <b>Classifier</b>, type your own message: is it a deletion request?</li>
+          </ol>
+          <p class="note">Use j / k to move through the case queue.</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="sub">A deterministic pipeline audits every case. A model is used only where judgement is needed, and it never writes a step or a verdict.</p>
+      <div class="flow">
+        <div><b>Classify</b><br>Does the message authorise deletion at all? An LLM, cross-checked by keyword rules.</div>
+        <div><b>Resolve identity</b><br>Current and past emails, phones and hashes, time-bounded and exact.</div>
+        <div><b>Link and date</b><br>Every record and data flow tied to the person, with its state at the audit cutoff.</div>
+        <div><b>Apply policy</b><br>Delete, redact, anonymise, retain, disable or block, per the deletion rules.</div>
+        <div><b>Build and validate</b><br>Findings, remediation and checks, in the graded order, checked by a validator.</div>
+      </div>
+      <p class="investigator"><b>Hard cases go to an investigator.</b> On the 156 cases code flags, a model with read-only search tools greps the whole evidence corpus and must return a proof chain: exact quotes, hop by hop, from the person's identifier to the record. Code checks every hop (verbatim quote, shared token, evidence captured before the audit) before accepting anything.</p>
+    </div>
+  </section>
+
+  <section id="results">
+    <div class="wrap">
+      <h2>Results</h2>
+      <p class="sub">On the 32 public sample cases with known answers, scored by the project's evaluator.</p>
+      <div class="stats">
+        <div><b>32 / 32</b><span>deletion verdicts correct</span></div>
+        <div><b>0</b><span>wrong or extra steps (precision 1.000)</span></div>
+        <div><b>0.933</b><span>step recall: the misses are checks it abstained from</span></div>
+        <div><b>~$0.33</b><span>for a full 518-case run (about 526 model calls)</span></div>
+      </div>
+      <p class="caveat">The rules were developed on these same samples, so the scores are optimistic about unseen cases; the evaluation report says so. Five participant-built cases pass, including a prompt injection appended to a real request, which changed nothing.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>What is real in this demo</h2>
+      <table class="real">
+        <thead><tr><th>Part</th><th>In this page</th></tr></thead>
+        <tbody>
+          <tr><td>The seven cases and their verdicts and steps</td><td>Blinky's submitted answers (<code>output.csv</code>)</td></tr>
+          <tr><td>Evidence: SQL rows, log lines, console screenshots</td><td>The challenge's own evidence files</td></tr>
+          <tr><td>Request classifier, deletion policy, step builder, output validator</td><td>Ported from <code>code/ghost/</code>; they run in your browser and rebuild each plan exactly</td></tr>
+          <tr><td>Screenshot reading and the investigator</td><td>Shown as recorded, not run live</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Built with</h2>
+      <div class="stack">
+        <span>Python</span><span>SQLite evidence index</span><span>Claude Haiku 5.5 via OpenRouter</span><span>pypdf</span><span>pytest</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">Built solo by El Mehdi El Kasmi for the “Ghost Data Still Exists” challenge of the HackerRank Orchestrate AI agent hackathon, October 2026. Code, evaluation report and run logs on <a href="https://github.com/MentaNew/blinky-cleaner-agent">GitHub</a>.</div>
+</footer>
+
+<script type="module" src="demo.js"></script>
+</body>
+</html>
