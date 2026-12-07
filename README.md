@@ -1,4 +1,101 @@
-# HackerRank Orchestrate - October 2026
+# Blinky
+
+**Proves whether a customer's data is really deleted.**
+
+[![Live demo](https://img.shields.io/badge/demo-try%20it%20in%20your%20browser-1e2a44)](https://mentanew.github.io/blinky-cleaner-agent/)
+[![Result](https://img.shields.io/badge/HackerRank%20Orchestrate-%23113%20of%204%2C094-3b5bdb)](#results)
+![Design](https://img.shields.io/badge/the%20model%20investigates-code%20verifies-11683a)
+![Samples](https://img.shields.io/badge/public%20samples-32%2F32%20verdicts-555)
+
+**[▶ Try the live demo](https://mentanew.github.io/blinky-cleaner-agent/)** · [How it works](#how-it-works) · [Results](#results) · [Run it](#run-it) · [The challenge](#the-challenge)
+
+A deletion workflow says **Complete**, yet the person's data survives in a replica, a support ticket, a backup, or a
+sync job that keeps copying it back. Blinky audits each deletion request: it finds every copy of the person's data
+across databases, logs, PDFs and screenshots, decides whether the deletion is truly complete, and writes the ordered
+plan to finish it. **The model investigates; code verifies.**
+
+Built solo for the "Ghost Data Still Exists" challenge of the HackerRank Orchestrate AI agent hackathon
+(October 2026): ranked **#113 of 4,094** submitted agents.
+
+## Try it in your browser
+
+<p align="center">
+  <a href="https://mentanew.github.io/blinky-cleaner-agent/"><img src="assets/readme/demo-plan.png" alt="The Blinky demo: case_62, which the workflow reported COMPLETE, rebuilt as an INCOMPLETE plan of 14 steps that matches the submitted answer" width="760"></a>
+  <br><sub>case_62: the workflow claimed COMPLETE; Blinky's plan, rebuilt in the browser, matches the submitted answer and passes the validator.</sub>
+</p>
+
+The [demo page](https://mentanew.github.io/blinky-cleaner-agent/) recreates the case-review app (`ui/app`) on seven
+of the 518 cases, with the answers Blinky submitted.
+
+| Part of the demo | What it is |
+|---|---|
+| The seven cases, verdicts and steps | Blinky's submitted `output.csv` rows |
+| SQL rows, log lines, console screenshots | The challenge's own evidence files |
+| Request classifier, deletion policy, step builder, output validator | Ported from `code/ghost/`; they run in the browser and rebuild each plan exactly |
+| Screenshot reading and the investigator | Shown as recorded, not run live |
+
+## How it works
+
+```mermaid
+flowchart LR
+  R[Deletion request] --> C{Classify<br/>LLM + keyword<br/>cross-check}
+  C -- not a deletion --> NA[NOT_APPLICABLE · no steps]
+  C -- deletion --> I[Resolve identity<br/>current and past<br/>emails, phones, hashes]
+  E[(Evidence index<br/>SQL dumps · 7 log formats<br/>PDFs · screenshots)] --> L
+  I --> L[Link records and data flows<br/>state at the audit cutoff]
+  L --> P[Apply deletion policy<br/>delete · redact · anonymise<br/>retain · disable · block]
+  P --> S[Build ordered steps<br/>findings → remediation → checks]
+  S --> V{Validator}
+  V --> O[output.csv]
+  L -. flagged hard cases .-> X[Investigator LLM<br/>read-only corpus search]
+  X -. proof chain .-> K{Code checks<br/>every hop}
+  K -. verified links only .-> L
+```
+
+- **The model is used only where judgement is needed:** classifying request texts, transcribing 11 console
+  screenshots, and investigating the hard cases. Identity matching, linking, state at the audit cutoff, policy, step
+  order, citations and validation are deterministic code. **The model never writes steps or verdicts.**
+- **Hard cases go to an investigator.** On the 156 cases code flags, a model with read-only tools greps the whole
+  evidence corpus and must return a proof chain: exact quotes, hop by hop, from one of the person's identifiers to the
+  record. Code checks every hop (verbatim quote, shared token, evidence captured before the audit) before accepting.
+- **Tested and dropped:** an LLM orchestrating the stages as tools gave identical results at about 8 calls per case
+  and misreported 2 of 32 verdicts, so the stages run as a fixed pipeline.
+
+<p align="center">
+  <img src="assets/readme/demo-evidence.png" alt="The Evidence tab of the demo: the backup console screenshot a step cites, captured before the audit cutoff" width="640">
+  <br><sub>Every finding cites evidence captured before the audit cutoff: here, the backup console screenshot behind a restore-risk finding.</sub>
+</p>
+
+## Results
+
+On the 32 public sample cases with known answers ([evaluation report](evaluation/evaluation_report.md)):
+
+| Metric | Score |
+|---|---|
+| Deletion verdicts correct | **32 / 32** |
+| Step precision / recall | **1.000 / 0.933** (no wrong or extra step; the misses are checks it abstained from) |
+| Whole answer identical, order included | 20 / 32 |
+| Participant-built cases (incl. a prompt injection) | 5 / 5 pass |
+| Full set | 518 rows, 0 validator errors, about 526 model calls for ~$0.33 |
+
+The rules were developed on these same samples, so the scores are optimistic about unseen cases.
+
+## Run it
+
+Full setup, options and design notes: [code/README.md](code/README.md).
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python code/main.py --no-llm                 # deterministic run, no model
+.venv/bin/python code/main.py --investigate --allow-llm  # full run as submitted (needs OPENROUTER_API_KEY)
+.venv/bin/python code/evaluation/main.py --verbose     # score the public samples
+```
+
+## The challenge
+
+<details>
+<summary>The organisers' brief for "Ghost Data Still Exists" (HackerRank Orchestrate, October 2026)</summary>
+
 
 ## Ghost Data Still Exists
 
@@ -155,3 +252,5 @@ Before submitting, confirm that:
 - `code.zip` includes your runnable code, `README.md`, `code/evaluation/evaluation_report.md`, and `code/evaluation/usage_report.md`;
 - `log.txt` follows the `AGENTS.md` turn format and is uploaded to the `chat_transcript` slot; and
 - no API keys, credentials, real personal data, or sensitive configuration values are included.
+
+</details>
